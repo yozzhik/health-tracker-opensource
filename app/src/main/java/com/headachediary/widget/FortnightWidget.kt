@@ -33,13 +33,13 @@ internal fun Fortnight(card: GlanceModifier, data: WidgetData, s: WidgetSpace) {
         }
         Gap(gap)
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("$days", if (tall) 29 else 20, Snow, true)
+            Label("$days", if (tall) 27 else 20, Snow, true)
             Gap(6)
             Label(ruPlural(days, "день", "дня", "дней") + " с болью", if (tall && roomy) 15 else 12, Snow)
         }
         if (s.height >= 76) {
             Gap(gap)
-            val h = (s.h - (if (tall) 110 else 58) * s.scale).coerceIn(15f, 90f)
+            val h = (s.h - (if (tall) 121 else 65) * s.scale).coerceIn(15f, 90f)
             HistoryChart(marks, s.w - s.inset * 2, h)
         }
         if (tall) {
@@ -93,7 +93,11 @@ private fun HistoryChart(marks: List<DayMark>, width: Float, height: Float) {
         }
     }
     val summary = marks.mapIndexedNotNull { i, mark ->
-        if (mark == DayMark.EMPTY) null else "${13-i} дн. назад — ${mark.spoken}"
+        when {
+            mark == DayMark.EMPTY -> null
+            i == 13 -> "Сегодня — ${mark.spoken}"
+            else -> "${13-i} дн. назад — ${mark.spoken}"
+        }
     }
     Image(ImageProvider(graph), if (summary.isEmpty()) "Нет записей за 14 дней" else summary.joinToString(),
         GlanceModifier.fillMaxWidth().height(height.dp))

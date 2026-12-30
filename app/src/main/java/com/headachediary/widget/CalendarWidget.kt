@@ -73,10 +73,10 @@ internal fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>, p
             Row(GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp)
                 .interactive(preview, actionStartActivity(MainActivity.homeIntent(context))),
                 verticalAlignment = Alignment.CenterVertically) {
-                Label(month.title, if (s.width > 198) 19 else 15, c.ink, true)
+                Label(month.title, if (s.width > 198) 18 else 15, c.ink, true)
                 Spacer(GlanceModifier.defaultWeight())
-                if (s.width >= 226) {
-                    Label(month.summary, 12, c.accent, true,
+                if (s.width >= 252) {
+                    Label(month.summary, 11, c.accent, true,
                         GlanceModifier.background(c.soft).cornerRadius(14.dp).padding(horizontal = 9.dp, vertical = 4.dp))
                 }
             }

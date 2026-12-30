@@ -108,7 +108,7 @@ private fun Today(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetS
     val empty = n == 0
     val action = when {
         empty -> "Запись"
-        s.width < 142 || n >= 10 -> "Записей  $n"
+        s.width < 124 || n >= 10 -> "$n зап."
         else -> "$n " + ruPlural(n, "запись", "записи", "записей")
     }
     val roomy = s.width >= 166 && s.height >= 65
@@ -122,7 +122,7 @@ private fun Today(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetS
             if (s.height >= 43) Label(if (s.width >= 198) "Сегодня, ${data.today.format(shortDate)}" else "Сегодня",
                 if (roomy) 14 else 12, c.accent)
             Gap(if (tall) 5 else 2)
-            Label(if (s.width < 124 && !empty) "$n зап." else action, if (roomy) 18 else if (empty || s.width >= 140) 15 else 13,
+            Label(action, if (roomy) 18 else if (empty) 15 else 13,
                 c.ink, bold = true)
             if (tall && !empty) Label("Приёмов  ${day.intakes}", 12, c.muted)
         }
@@ -136,7 +136,7 @@ private fun Today(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetS
 private fun LastEntry(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
     val last = data.latest
     val tall = s.height >= 120
-    val label = if (s.width >= 182) "Последняя запись" else if (last == null) "Нет записей" else "Последняя"
+    val label = if (last == null) "Нет записей" else if (s.width >= 195) "Последняя запись" else "Приступ"
     if (last == null) {
         Row(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(Glyph.ADD, if (s.width < 155) 32 else 40, c.soft, c.accent)
@@ -155,7 +155,7 @@ private fun LastEntry(card: GlanceModifier, data: WidgetData, c: Surface, s: Wid
         else -> date.format(fullDate)
     }
     val rating = last.severity
-    val size = minOf(s.h - 18, s.w * .36f, if (tall) 88f else 66f).toInt()
+    val size = minOf(s.h - 18, s.w * .36f, if (tall) 88f else if (s.w >= 244) 66f else 54f).toInt()
     val dial = size / s.scale >= 44 && s.width >= 143
     Column(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
         if (tall) {
@@ -168,13 +168,13 @@ private fun LastEntry(card: GlanceModifier, data: WidgetData, c: Surface, s: Wid
         }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight()) {
-                if (!tall && s.height >= 70) Label(label, 12, c.muted)
+                if (!tall && s.height >= 70) Label(label, if (s.w < 244) 11 else 12, c.muted)
                 Label(formatTime(last.timeMillis), when {
                     tall && s.width >= 175 -> 32
-                    s.height >= 58 -> 24
+                    s.height >= 58 -> 22
                     else -> 17
                 }, c.ink, true)
-                if (s.height >= 42) Label(stamp, 13, c.muted)
+                if (s.height >= 42) Label(stamp, 12, c.muted)
             }
             if (dial) {
                 val accent = when {

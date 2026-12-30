@@ -15,7 +15,7 @@ import kotlin.math.abs
  * 3. Скользящее среднее за 4 недели сглаживает случайные всплески — его и рисуем линией.
  * 4. Вывод: среднее за последние 4 недели против 4 недель перед ними.
  *    «Без изменений», если разница меньше 0,3 дня в неделю или меньше 15 %.
- *    Для вывода нужно минимум 6 полных недель (4 последние + хотя бы 2 до них).
+ *    Для вывода нужно минимум 8 полных недель и хотя бы одна запись за это время.
  */
 data class WeekPoint(val start: LocalDate, val painDays: Int, val average: Float?)
 
@@ -40,7 +40,7 @@ data class Trend(
 }
 
 private const val WINDOW = 4
-private const val MIN_WEEKS = 6
+private const val MIN_WEEKS = WINDOW * 2
 
 fun computeTrend(attacks: List<Attack>, weeksBack: Int = 12, today: LocalDate = LocalDate.now()): Trend {
     val firstDay = attacks.minOfOrNull { it.epochDay }?.let { LocalDate.ofEpochDay(it) }
@@ -49,7 +49,7 @@ fun computeTrend(attacks: List<Attack>, weeksBack: Int = 12, today: LocalDate = 
 
     // Берём на WINDOW-1 недель больше, чтобы скользящее среднее было уже у первой показанной недели.
     val all = (weeksBack + WINDOW - 1 downTo 1).map { back -> currentStart.minusWeeks(back.toLong()) }
-        .filter { start -> firstDay != null && !start.plusDays(6).isBefore(firstDay) }
+        .filter { start -> firstDay != null && !start.isBefore(firstDay) }
         .map { start -> start to (0..6).count { (start.toEpochDay() + it) in days } }
 
     val points = all.mapIndexed { i, (start, count) ->
@@ -60,7 +60,7 @@ fun computeTrend(attacks: List<Attack>, weeksBack: Int = 12, today: LocalDate = 
     val counts = all.map { it.second }
     val recent = counts.takeLast(WINDOW)
     val previous = counts.dropLast(WINDOW).takeLast(WINDOW)
-    val enough = counts.size >= MIN_WEEKS
+    val enough = counts.size >= MIN_WEEKS && counts.takeLast(MIN_WEEKS).any { it > 0 }
     val recentAvg = if (recent.size == WINDOW) recent.average().toFloat() else null
     val prevAvg = if (enough && previous.isNotEmpty()) previous.average().toFloat() else null
 
@@ -86,7 +86,7 @@ fun computeTrend(attacks: List<Attack>, weeksBack: Int = 12, today: LocalDate = 
     )
 }
 
-/** Дней подряд без головной боли (до сегодня включительно); null — записей нет вообще. */
+/** Дней с последней записи; null — записей нет вообще. */
 fun painFreeStreak(attacks: List<Attack>, today: LocalDate = LocalDate.now()): Int? {
     val last = attacks.filter { it.epochDay <= today.toEpochDay() }.maxOfOrNull { it.epochDay } ?: return null
     return (today.toEpochDay() - last).toInt()

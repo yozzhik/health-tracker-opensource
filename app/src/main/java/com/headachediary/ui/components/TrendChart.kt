@@ -53,13 +53,13 @@ fun trendVerdict(trend: Trend): TrendVerdict {
             title = "Реже" + (trend.percent?.let { " на ${-it}%" } ?: ""),
             arrow = "↓",
             color = DiaryColors.Good,
-            detail = "${f(recent!!)} дн. в неделю против ${f(prev!!)} месяцем раньше",
+            detail = "${f(recent!!)} дн. в неделю против ${f(prev!!)} за предыдущие 4 недели",
         )
         TrendDirection.UP -> TrendVerdict(
             title = "Чаще" + (trend.percent?.let { " на $it%" } ?: ""),
             arrow = "↑",
             color = DiaryColors.Alert,
-            detail = "${f(recent!!)} дн. в неделю против ${f(prev!!)} месяцем раньше",
+            detail = "${f(recent!!)} дн. в неделю против ${f(prev!!)} за предыдущие 4 недели",
         )
         TrendDirection.FLAT -> TrendVerdict(
             title = "Без изменений",
@@ -72,7 +72,7 @@ fun trendVerdict(trend: Trend): TrendVerdict {
             arrow = "…",
             color = Color(0xFF9DB3A7),
             detail = if (trend.weeksMissing > 0) {
-                "Вывод появится через ${trend.weeksMissing} ${ruPlural(trend.weeksMissing, "неделю", "недели", "недель")} записей"
+                "До сравнения ещё ${trend.weeksMissing} ${ruPlural(trend.weeksMissing, "неделя", "недели", "недель")}"
             } else {
                 "Пока мало записей для вывода"
             },

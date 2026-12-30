@@ -6,6 +6,7 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Период для статистики и отчётов. */
 enum class Period(val title: String, val days: Long?) {
@@ -47,7 +48,7 @@ data class ChartBar(
 )
 
 class Statistics(
-    attacks: List<Attack>,
+    records: List<Attack>,
     val from: LocalDate,
     val to: LocalDate,
     private val scaleMax: Int,
@@ -55,6 +56,8 @@ class Statistics(
     val overuseDays: Int = 10,
 ) {
     private val ru = Locale.forLanguageTag("ru")
+    private val attacks = records.filter { it.epochDay in from.toEpochDay()..to.toEpochDay() }
+    val timeOfDay = timeBands(attacks)
     private val byDay: Map<Long, List<Attack>> = attacks.groupBy { it.epochDay }
     private val filled = attacks.filter { !it.quick }
 
@@ -83,9 +86,9 @@ class Statistics(
                     val list = byDay[date.toEpochDay()].orEmpty()
                     val severity = list.mapNotNull { it.severity }.maxOrNull()
                     val text = "${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.FULL, ru)}: " + when {
-                        list.isEmpty() -> "без головной боли"
-                        severity == null -> "головная боль (без опросника)"
-                        else -> "сила ${(severity * scaleMax).toInt()} из $scaleMax"
+                        list.isEmpty() -> "нет записей"
+                        severity == null -> "запись без оценки"
+                        else -> "сила ${(severity * scaleMax).roundToInt()} из $scaleMax"
                     }
                     ChartBar(
                         shortLabel = date.dayOfMonth.toString(),
@@ -112,11 +115,12 @@ class Statistics(
                     Triple(start, end, days)
                 }
                 timeline = counts.map { (start, end, days) ->
+                    val length = ChronoUnit.DAYS.between(start, end) + 1
                     ChartBar(
                         shortLabel = "${start.dayOfMonth}.${"%02d".format(start.monthValue)}",
                         description = "${start.dayOfMonth}.${"%02d".format(start.monthValue)}–" +
-                            "${end.dayOfMonth}.${"%02d".format(end.monthValue)}: $days из 7 дней",
-                        value = days / 7f,
+                            "${end.dayOfMonth}.${"%02d".format(end.monthValue)}: дней с болью $days из $length",
+                        value = days.toFloat() / length,
                     )
                 }
             }
@@ -125,16 +129,16 @@ class Statistics(
                 val months = generateSequence(YearMonth.from(from)) { it.plusMonths(1) }
                     .takeWhile { !it.isAfter(YearMonth.from(to)) }
                     .toList()
-                val counts = months.map { ym ->
-                    ym to byDay.keys.count { YearMonth.from(LocalDate.ofEpochDay(it)) == ym }
-                }
+                val byMonth = byDay.keys.groupingBy { YearMonth.from(LocalDate.ofEpochDay(it)) }.eachCount()
+                val counts = months.map { ym -> ym to (byMonth[ym] ?: 0) }
                 val max = counts.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
                 timeline = counts.map { (ym, days) ->
+                    val length = ChronoUnit.DAYS.between(maxOf(from, ym.atDay(1)), minOf(to, ym.atEndOfMonth())) + 1
                     val name = ym.month.getDisplayName(TextStyle.SHORT_STANDALONE, ru)
                     ChartBar(
                         shortLabel = name,
                         description = "${ym.month.getDisplayName(TextStyle.FULL_STANDALONE, ru)} ${ym.year}: " +
-                            "$days из ${ym.lengthOfMonth()} дней",
+                            "дней с болью $days из $length",
                         value = days.toFloat() / max,
                     )
                 }

@@ -33,6 +33,17 @@ internal static class Verify
             ["timeMillis"]=new DateTimeOffset(now).ToUnixTimeMilliseconds(), ["answers"]=new JsonArray("1","2") });
         for (int i = 0; i < 80; i += 3)
             Diary.Update(root,-1,now.AddDays(-i), (i % 10) + 1,10,i == 0 ? "Утром, после пробуждения" : "",i % 2 == 0 ? "Пример" : "");
+        var end = new DateTime(2024, 3, 1);
+        var start = end.AddDays(-13);
+        if (MainWindow.PreviousStart(start, end, end.AddDays(-27)) != end.AddDays(-27) ||
+            MainWindow.PreviousStart(start, end, end.AddDays(-26)) != null ||
+            MainWindow.PreviousStart(DateTime.MinValue, end, DateTime.MinValue) != null)
+            throw new InvalidDataException("Проверка границ периодов");
+        var hours = new[] { 0, 5, 6, 11, 12, 17, 18, 19, 23 }.Select(h => new JsonObject {
+            ["timeMillis"] = new DateTimeOffset(end.AddHours(h)).ToUnixTimeMilliseconds()
+        });
+        if (!MainWindow.TimeBands(hours).SequenceEqual(new[] { 2, 2, 2, 3 }))
+            throw new InvalidDataException("Проверка времени приступов");
         var original = root["attacks"]![0]!;
         original["locations"] = new JsonArray("Виски");
         original["medications"]![0]!["amount"]="1 таб.";

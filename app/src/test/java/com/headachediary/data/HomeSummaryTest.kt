@@ -64,7 +64,7 @@ class HomeSummaryTest {
         assertEquals(3, week.length)
     }
 
-    @Test fun trendNeedsSixFullWeeks() {
+    @Test fun trendNeedsEightFullWeeks() {
         val first = weekStart(today).minusWeeks(2)
         val attacks = listOf(
             entry(first), entry(first.plusDays(1)),
@@ -76,22 +76,22 @@ class HomeSummaryTest {
         assertEquals(2, trend.weeks.size)
         assertEquals(listOf(2, 2), trend.weeks.map { it.painDays })
         assertNull(trend.recentAverage)
-        assertEquals(4, trend.weeksMissing)
+        assertEquals(6, trend.weeksMissing)
         assertEquals(1, trend.currentWeek.painDays)
     }
 
     @Test fun trendComparesLastFourWeeksWithFourBeforeThem() {
-        val attacks = (1..6).flatMap { back ->
+        val attacks = (1..8).flatMap { back ->
             val start = weekStart(today).minusWeeks(back.toLong())
             val days = if (back <= 4) 2 else 4
             (0 until days).map { entry(start.plusDays(it.toLong())) }
         }
         val trend = computeTrend(attacks, 12, today)
-        assertEquals(6, trend.weeks.size)
-        assertEquals(listOf(4, 4, 2, 2, 2, 2), trend.weeks.map { it.painDays })
-        assertEquals(3f, trend.weeks[3].average)
-        assertEquals(2.5f, trend.weeks[4].average)
-        assertEquals(2f, trend.weeks[5].average)
+        assertEquals(8, trend.weeks.size)
+        assertEquals(listOf(4, 4, 4, 4, 2, 2, 2, 2), trend.weeks.map { it.painDays })
+        assertEquals(3f, trend.weeks[5].average)
+        assertEquals(2.5f, trend.weeks[6].average)
+        assertEquals(2f, trend.weeks[7].average)
         assertEquals(2f, trend.recentAverage)
         assertEquals(4f, trend.previousAverage)
         assertEquals(TrendDirection.DOWN, trend.direction)
@@ -99,7 +99,7 @@ class HomeSummaryTest {
     }
 
     @Test fun trendStaysFlatWhenDifferenceIsSmall() {
-        val attacks = (1..6).flatMap { back ->
+        val attacks = (1..8).flatMap { back ->
             val start = weekStart(today).minusWeeks(back.toLong())
             (0 until 2).map { entry(start.plusDays(it.toLong())) }
         }
@@ -109,9 +109,8 @@ class HomeSummaryTest {
     }
 
     @Test fun trendSkipsWeeksBeforeTheFirstEntry() {
-        val first = LocalDate.of(2025, 3, 5) // среда: неделя 3–9 марта — первая учтённая
+        val first = LocalDate.of(2025, 3, 5) // среда: неполная неделя 3–9 марта
         val trend = computeTrend(listOf(entry(first)), 12, today)
-        assertEquals(listOf(1), trend.weeks.map { it.painDays })
-        assertEquals(1, trend.weeks.size)
+        assertEquals(0, trend.weeks.size)
     }
 }

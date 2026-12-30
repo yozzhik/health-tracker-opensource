@@ -109,6 +109,42 @@
         </receiver>
 
         <receiver
+            android:name=".widget.TodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.LastEntryWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_last">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_last_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FortnightWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_fortnight">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_fortnight_info" />
+        </receiver>
+
+        <receiver
             android:name=".notifications.NotificationActionReceiver"
             android:exported="false" />
 

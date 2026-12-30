@@ -105,7 +105,7 @@ private fun greeting(now: LocalTime = LocalTime.now()): String = when (now.hour)
 /**
  * Главная — всё на одном экране, без прокрутки:
  * неделя (7 квадратов, свайп — прошлые недели, нажатие — календарь месяца),
- * тенденция (реже или чаще болит голова), месяц и дни без боли.
+ * тенденция (реже или чаще болит голова), месяц и дни без записей.
  * Запись приступа — на отдельной вкладке «Запись».
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,7 +177,7 @@ fun HomeScreen(
                 ) {
                     Text("Дневник пока пуст", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Запишите первый приступ на вкладке «Запись» — здесь сразу появятся итоги месяца, дни без боли и тенденция.",
+                        "Запишите первый приступ на вкладке «Запись» — здесь сразу появятся итоги месяца, дни без записей и тенденция.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -402,7 +402,7 @@ private fun TrendCard(attacks: List<Attack>, today: LocalDate, onClick: () -> Un
     }
 }
 
-// ───────────── Месяц и дни без боли ─────────────
+// ───────────── Месяц и дни без записей ─────────────
 
 @Composable
 private fun MonthTile(month: PeriodCount, attacks: List<Attack>, today: LocalDate, onClick: () -> Unit, modifier: Modifier) {

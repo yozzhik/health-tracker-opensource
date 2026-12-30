@@ -67,6 +67,9 @@ interface AttackDao {
     @Query("SELECT MIN(epochDay) FROM attacks")
     suspend fun firstDay(): Long?
 
+    @Query("SELECT * FROM attacks WHERE epochDay <= :through ORDER BY timeMillis DESC, id DESC LIMIT 1")
+    suspend fun latestEntry(through: Long): Attack?
+
     @Query("SELECT * FROM attacks WHERE timeMillis >= :since ORDER BY timeMillis DESC LIMIT 1")
     suspend fun latestSince(since: Long): Attack?
 

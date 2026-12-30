@@ -93,7 +93,7 @@ internal fun CompactHome(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompactMetric("Дней с болью за месяц", month.painDays.toString(), Modifier.weight(1f), onAnalytics)
-                        CompactMetric("Дней без боли подряд", free?.toString() ?: "—", Modifier.weight(1f), null)
+                        CompactMetric("Дней с последней записи", free?.toString() ?: "—", Modifier.weight(1f), null)
                     }
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,7 @@
 package com.headachediary.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -15,13 +17,12 @@ object WidgetUpdater {
     private const val EXPIRY_WORK = "widget-expiry"
 
     suspend fun refresh(context: Context) {
-        CalendarWidget().updateAll(context)
-        PainButtonWidget().updateAll(context)
-        QuickGbWidget().updateAll(context)
-        StatsWidget().updateAll(context)
-        MedsWidget().updateAll(context)
-        SummaryWidget().updateAll(context)
-        WeekWidget().updateAll(context)
+        val manager = AppWidgetManager.getInstance(context)
+        for (kind in WidgetKind.entries) {
+            if (manager.getAppWidgetIds(ComponentName(context, kind.receiver)).isNotEmpty()) {
+                kind.widget.updateAll(context)
+            }
+        }
     }
 
     /** Перерисовать виджеты через заданное время. */
@@ -83,4 +84,16 @@ class SummaryWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeekWidget()
+}
+
+class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget = TodayWidget()
+}
+
+class LastEntryWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget = LastEntryWidget()
+}
+
+class FortnightWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget = FortnightWidget()
 }

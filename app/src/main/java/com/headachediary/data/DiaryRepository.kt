@@ -31,6 +31,8 @@ class DiaryRepository(context: Context) {
     fun observeRange(from: Long, to: Long): Flow<List<Attack>> = attacks.observeRange(from, to)
     suspend fun range(from: Long, to: Long): List<Attack> = attacks.range(from, to)
     suspend fun allAttacks(): List<Attack> = attacks.all()
+    suspend fun latestEntry(through: Long): Attack? = attacks.latestEntry(through)
+
     suspend fun firstDay(): Long? = attacks.firstDay()
     fun observeLatestFilled(): Flow<Attack?> = attacks.observeLatestFilled()
     suspend fun latestFilled(): Attack? = attacks.latestFilled()
@@ -282,7 +284,7 @@ class DiaryRepository(context: Context) {
 
     /**
      * Перерисовка виджетов вызывается после каждой записи, обычно из корутины экрана
-     * (главный поток). Семь виджетов Glance собираются и читают базу —
+     * (главный поток). Установленные виджеты Glance собираются и читают базу —
      * поэтому вся работа уходит с главного потока.
      */
     suspend fun refreshWidgets() = withContext(Dispatchers.Default) {

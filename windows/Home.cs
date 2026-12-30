@@ -283,10 +283,10 @@ internal sealed partial class MainWindow
         var days=All.Select(Diary.Date).ToHashSet();
         var first=days.DefaultIfEmpty(DateTime.MaxValue).Min();
         var monday=Monday(DateTime.Today);
-        var counts=Enumerable.Range(-15,15).Select(n=>monday.AddDays(n*7)).Where(d=>d.AddDays(6)>=first)
+        var counts=Enumerable.Range(-15,15).Select(n=>monday.AddDays(n*7)).Where(d=>d>=first)
             .Select(d=>Enumerable.Range(0,7).Count(i=>days.Contains(d.AddDays(i)))).ToList();
         string direction="Пока мало данных";
-        if(counts.Count>=6)
+        if(counts.Count>=8 && counts.TakeLast(8).Any(n=>n>0))
         {
             var avg=counts.TakeLast(4).Average();
             var prev=counts.SkipLast(4).TakeLast(4).Average();

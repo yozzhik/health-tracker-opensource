@@ -1,42 +1,38 @@
 package com.headachediary.widget
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.LocalSize
-import androidx.glance.appwidget.SizeMode
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.action.clickable
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import com.headachediary.MainActivity
-import com.headachediary.data.severity
+import com.headachediary.R
 import com.headachediary.data.HOUR_MS
+import com.headachediary.data.severity
 import com.headachediary.repository
 import com.headachediary.ui.DiaryColors
 import com.headachediary.ui.formatTime
 
-/**
- * Кнопка «БОЛИТ ГОЛОВА». Зелёная — опросник заполняли за последние N часов,
- * красная — нет. Цвет меняется сразу после сохранения и ровно по истечении N часов.
- */
+/** После заполнения опросника показываем время и возможность исправить запись. */
 class PainButtonWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
@@ -49,40 +45,36 @@ class PainButtonWidget : GlanceAppWidget() {
             val latest by remember { repo.observeLatestFilled() }.collectAsState(initialLatest)
             val now = System.currentTimeMillis()
             val filledAt = latest?.timeMillis?.takeIf { now - it < settings.windowHours * HOUR_MS }
-            val size = LocalSize.current
-            val level = latest?.severity?.let { DiaryColors.levelName(it) }
-            val roomy = size.height.value >= 82f && size.width.value >= 110f
-            val white = ColorProvider(Color.White)
-
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .background(if (filledAt != null) DiaryColors.ButtonDone else DiaryColors.ButtonPending)
-                    .cornerRadius((size.height.value / 3).coerceIn(12f, 22f).dp)
-                    .padding(if (roomy) 10.dp else 3.dp)
-                    .clickable(actionStartActivity(MainActivity.questionnaireIntent(context))),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    if (filledAt != null && level != null && roomy) "$level боль" else "Болит голова",
-                    style = TextStyle(
-                        color = white,
-                        fontSize = if (roomy) 16.sp else 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
-                    maxLines = 2,
-                )
-                if (size.height.value >= 50f && size.width.value >= 100f) Text(
-                    if (filledAt != null) "✓ Опрос в ${formatTime(filledAt)}" else "Заполнить опросник",
-                    style = TextStyle(color = white, fontSize = 11.sp, textAlign = TextAlign.Center),
-                    maxLines = 1,
-                )
-                if (roomy && filledAt != null) {
-                    Text("Изменить запись", style = TextStyle(color = white, fontSize = 12.sp), maxLines = 1)
-                }
-            }
+            PainContent(filledAt, latest?.severity?.let { DiaryColors.levelName(it) })
         }
+    }
+}
+
+@Composable
+internal fun PainContent(filledAt: Long?, level: String?, preview: Boolean = false) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val roomy = size.height.value / scale >= 88 && size.width.value / scale >= 110
+    val shape = GlanceModifier.fillMaxSize()
+    val bg = if (filledAt == null) shape.background(ImageProvider(R.drawable.widget_hero_bg))
+        else shape.background(DiaryColors.ButtonDone)
+    Column(
+        bg.cornerRadius(24.dp).padding(3.dp)
+            .interactive(preview, actionStartActivity(MainActivity.questionnaireIntent(context))),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (roomy) {
+            WidgetLabel(if (filledAt == null) "+" else "✓", 19, darkInk, true,
+                GlanceModifier.background(Color(0xFFB7F9D8)).cornerRadius(18.dp).padding(horizontal = 10.dp, vertical = 3.dp))
+            Spacer(GlanceModifier.height(5.dp))
+        }
+        WidgetLabel(if (filledAt != null && level != null && roomy) "$level боль" else "Болит голова",
+            if (roomy) 16 else 13, bold = true, lines = 2)
+        if (size.height.value / scale >= 54 && size.width.value / scale >= 106) {
+            WidgetLabel(if (filledAt != null) "Опрос в ${formatTime(filledAt)}" else "Опросник", 11, mintInk)
+        }
+        if (roomy && filledAt != null && size.height.value / scale >= 110) WidgetLabel("Изменить запись", 11, mintInk)
     }
 }

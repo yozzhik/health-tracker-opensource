@@ -1,0 +1,2 @@
+Corresponding source: https://github.com/yozzhik/health-tracker-opensource
+For an official release, use its matching tag or exact commit linked in the release metadata for complete corresponding source. GPL-3.0-only applies to the application's own code; third-party components keep their licenses.

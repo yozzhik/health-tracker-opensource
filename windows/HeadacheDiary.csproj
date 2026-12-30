@@ -13,4 +13,24 @@
   <ItemGroup>
     <Content Include="../licenses/Manrope-OFL.txt;../licenses/Unbounded-OFL.txt;../licenses/FONT-NOTICES.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../LICENSE" Link="licenses/GPL-3.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../NOTICE.md" Link="licenses/APP-NOTICE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../SOURCE-URL.txt;../licenses/Apache-2.0.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Accompany self-contained Windows runtime binaries with the notices from their resolved NuGet packs. -->
+  <Target Name="CopyResolvedRuntimeNotices" AfterTargets="Publish" Condition="'$(SelfContained)' == 'true'">
+    <MakeDir Directories="$(PublishDir)/licenses/runtime" />
+    <Error Condition="('%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' Or '%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App') And !Exists('%(ResolvedRuntimePack.PackageDirectory)/LICENSE.TXT') And !Exists('%(ResolvedRuntimePack.PackageDirectory)/LICENSE')" Text="Missing license for %(ResolvedRuntimePack.NuGetPackageId)." />
+    <Error Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' And !Exists('%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" Text="Missing .NET runtime third-party notices." />
+    <Copy SourceFiles="%(ResolvedRuntimePack.PackageDirectory)/LICENSE.TXT"
+          DestinationFiles="$(PublishDir)/licenses/runtime/%(ResolvedRuntimePack.NuGetPackageId)-%(ResolvedRuntimePack.NuGetPackageVersion)-LICENSE.txt"
+          Condition="('%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' Or '%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App') And Exists('%(ResolvedRuntimePack.PackageDirectory)/LICENSE.TXT')" />
+    <Copy SourceFiles="%(ResolvedRuntimePack.PackageDirectory)/LICENSE"
+          DestinationFiles="$(PublishDir)/licenses/runtime/%(ResolvedRuntimePack.NuGetPackageId)-%(ResolvedRuntimePack.NuGetPackageVersion)-LICENSE.txt"
+          Condition="('%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' Or '%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App') And !Exists('%(ResolvedRuntimePack.PackageDirectory)/LICENSE.TXT') And Exists('%(ResolvedRuntimePack.PackageDirectory)/LICENSE')" />
+    <Copy SourceFiles="%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES.TXT"
+          DestinationFiles="$(PublishDir)/licenses/runtime/%(ResolvedRuntimePack.NuGetPackageId)-%(ResolvedRuntimePack.NuGetPackageVersion)-THIRD-PARTY-NOTICES.txt"
+          Condition="('%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' Or '%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App') And Exists('%(ResolvedRuntimePack.PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
+  </Target>
 </Project>

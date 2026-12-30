@@ -47,9 +47,7 @@ jobs:
         run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Confirm Android SDK
         shell: bash
-        run: |
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
+        run: bash .github/scripts/ensure-android-sdk.sh
       - name: Tests and disposable APK (no release identity)
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
       - name: Check APK and empty Telegram fields
@@ -57,6 +55,9 @@ jobs:
         run: |
           test -f app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          for name in GPL-3.0.txt APP-NOTICE.md SOURCE-URL.txt Apache-2.0.txt FONT-NOTICES.txt Manrope-OFL.txt Unbounded-OFL.txt; do
+            jar tf app/build/outputs/apk/debug/app-debug.apk | grep -Fx "assets/licenses/$name" >/dev/null
+          done
           config=$(find app/build/generated -name BuildConfig.java -path '*/debug/*' -print -quit)
           test -n "$config"
           for name in TG_BOT_TOKEN TG_UPDATES_CHAT TG_FEEDBACK_CHAT; do
@@ -83,6 +84,11 @@ jobs:
           $check = Start-Process -FilePath .\portable\HeadacheDiary.exe -ArgumentList '--verify preview' -Wait -PassThru
           if ($check.ExitCode -ne 0 -or !(Test-Path preview/1366.png)) { throw "Windows verification failed" }
           if (!(Test-Path portable/licenses/Manrope-OFL.txt) -or !(Test-Path portable/licenses/Unbounded-OFL.txt) -or !(Test-Path portable/licenses/FONT-NOTICES.txt)) { throw "Missing font licenses" }
+          foreach ($name in @("GPL-3.0.txt","APP-NOTICE.md","SOURCE-URL.txt","Apache-2.0.txt")) {
+            if (!(Test-Path "portable/licenses/$name")) { throw "Missing application notice: $name" }
+          }
+          if (@(Get-ChildItem portable/licenses/runtime -Filter '*-LICENSE.txt').Count -lt 2 -or
+              @(Get-ChildItem portable/licenses/runtime -Filter '*-THIRD-PARTY-NOTICES.txt').Count -lt 1) { throw "Missing runtime notices" }
           Compress-Archive -Path portable/* -DestinationPath HeadacheDiary-Windows-x64.zip
           if (!(Test-Path HeadacheDiary-Windows-x64.zip)) { throw "Missing Windows ZIP" }
 
@@ -109,9 +115,7 @@ jobs:
         shell: bash
         run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Confirm Android SDK
-        run: |
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
+        run: bash .github/scripts/ensure-android-sdk.sh
       - name: Build with existing protected release identity
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -140,6 +144,9 @@ jobs:
           expected="${EXPECTED_LEGACY_SIGNER_SHA256,,}"
           [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing protected legacy certificate fingerprint"; exit 1; }
           apk=app/build/outputs/apk/release/app-release.apk
+          for name in GPL-3.0.txt APP-NOTICE.md SOURCE-URL.txt Apache-2.0.txt FONT-NOTICES.txt Manrope-OFL.txt Unbounded-OFL.txt; do
+            jar tf "$apk" | grep -Fx "assets/licenses/$name" >/dev/null
+          done
           tools="$ANDROID_HOME/build-tools/35.0.0"
           baseline="$RUNNER_TEMP/health-baseline"
           mkdir -p "$baseline"

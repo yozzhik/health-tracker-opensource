@@ -104,7 +104,7 @@ fun AboutScreen(onBack: () -> Unit) {
     licensePreview?.let { text ->
         AlertDialog(
             onDismissRequest = { licensePreview = null },
-            title = { Text("Лицензии шрифтов") },
+            title = { Text("Лицензии и исходный код") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(text) } },
             confirmButton = { TextButton(onClick = { licensePreview = null }) { Text("Закрыть") } },
         )
@@ -149,13 +149,13 @@ fun AboutScreen(onBack: () -> Unit) {
                     FilledTonalButton(
                         onClick = {
                             runCatching {
-                                listOf("FONT-NOTICES.txt", "Manrope-OFL.txt", "Unbounded-OFL.txt").joinToString("\n\n") { name ->
+                                listOf("SOURCE-URL.txt", "APP-NOTICE.md", "GPL-3.0.txt", "Apache-2.0.txt", "FONT-NOTICES.txt", "Manrope-OFL.txt", "Unbounded-OFL.txt").joinToString("\n\n") { name ->
                                     context.assets.open("licenses/$name").bufferedReader().use { it.readText() }
                                 }
                             }.onSuccess { licensePreview = it }.onFailure { scope.launch { snackbar.showSnackbar("Не удалось открыть лицензии") } }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Лицензии шрифтов") }
+                    ) { Text("Лицензии и исходный код") }
 
 
                     if (!Updater.isConfigured) {

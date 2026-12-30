@@ -41,6 +41,38 @@ class TelegramRelease(unittest.TestCase):
         self.assertIn(b"test APK", self.sent[-1][1])
         self.assertNotIn(b"fixture", self.sent[-1][1])
 
+    def direct_post(self, token, method, content_type, payload):
+        self.sent.append((method, payload))
+        if method == "getMe":
+            return dict(is_bot=True, id=1, username="Example_Diary_bot")
+        if method == "getChat":
+            return dict(type="private", id=1234)
+        return dict(chat=dict(id=1234), message_id=1, document=dict(file_size=8))
+
+    def test_verified_direct_chat(self):
+        tg.send("1:fixture", "@example_diary_bot:1234", "text", b"test APK", self.direct_post)
+        self.assertEqual(["getMe", "getChat", "sendDocument"], [x[0] for x in self.sent])
+        self.assertEqual(b"chat_id=1234", self.sent[1][1])
+        self.assertIn(b'name="chat_id"\r\n\r\n1234\r\n', self.sent[2][1])
+        self.assertNotIn(b"example_diary_bot", self.sent[2][1])
+
+    def test_reject_unverified_private_chat(self):
+        for who in ("@wrong_bot:1234", "@example_diary_bot:1235", "@example_diary_bot:-1001234",
+                    "1234", "@example_diary_bot:0", "@example_diary_bot:01234", "@example_diary_bot"):
+            with self.subTest(who=who), self.assertRaises(ValueError):
+                tg.send("1:fixture", who, "text", b"test APK", self.direct_post)
+        self.assertFalse(any(x[0] == "sendDocument" for x in self.sent))
+
+    def test_reject_unexpected_identity_or_chat_type(self):
+        for method, change in [("getMe", dict(is_bot=False)), ("getMe", dict(id=9)),
+                               ("getChat", dict(type="supergroup")), ("getChat", dict(type="channel"))]:
+            def fake(*args):
+                result = self.direct_post(*args)
+                return {**result, **change} if args[1] == method else result
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                tg.send("1:fixture", "@example_diary_bot:1234", "text", b"test APK", fake)
+        self.assertFalse(any(x[0] == "sendDocument" for x in self.sent))
+
     def test_caption_keeps_short_changes_after_long_notes(self):
         message = tg.caption(self.tag, "- Изменения\n- " + "x" * 800 + "\n- Для Windows")
         self.assertIn("• Для Windows", message)

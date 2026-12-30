@@ -15,11 +15,11 @@ android {
     val releaseNotes = rootProject.file("RELEASE_NOTES.md").takeIf { it.exists() }?.readText()?.trim().orEmpty()
 
     defaultConfig {
-        applicationId = "com.headachediary"
+        applicationId = "com.headachediary.opensource"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 72).also {
-            require(it >= 72) { "Version code must exceed the legacy maximum (71)" }
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1).also {
+            require(it in 1..65534) { "Version code must be a positive independent Open Source build number" }
         }
         versionName = "0.3.$versionCode"
 

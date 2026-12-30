@@ -14,8 +14,8 @@ import com.headachediary.repository
  * 1) сила боли (слабая / средняя / сильная), 2) обезболивающее (нет / частое / предыдущее).
  */
 object QuickQuiz {
-    const val ACTION_INTENSITY = "com.headachediary.action.QUIZ_INTENSITY"
-    const val ACTION_MEDICATION = "com.headachediary.action.QUIZ_MEDICATION"
+    const val ACTION_INTENSITY = "com.headachediary.opensource.action.QUIZ_INTENSITY"
+    const val ACTION_MEDICATION = "com.headachediary.opensource.action.QUIZ_MEDICATION"
     const val EXTRA_ATTACK_ID = "attack_id"
     const val EXTRA_LEVEL = "level"
     const val EXTRA_MEDICATION = "medication"

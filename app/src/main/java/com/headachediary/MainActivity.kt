@@ -73,10 +73,10 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_DAY = "com.headachediary.extra.DAY"
-        const val EXTRA_QUESTIONNAIRE = "com.headachediary.extra.QUESTIONNAIRE"
-        const val EXTRA_ATTACK = "com.headachediary.extra.ATTACK"
-        const val EXTRA_STATS = "com.headachediary.extra.STATS"
+        const val EXTRA_DAY = "com.headachediary.opensource.extra.DAY"
+        const val EXTRA_QUESTIONNAIRE = "com.headachediary.opensource.extra.QUESTIONNAIRE"
+        const val EXTRA_ATTACK = "com.headachediary.opensource.extra.ATTACK"
+        const val EXTRA_STATS = "com.headachediary.opensource.extra.STATS"
 
         fun statsIntent(context: Context): Intent =
             Intent(context, MainActivity::class.java)

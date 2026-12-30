@@ -78,9 +78,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_RELIEF = "com.headachediary.action.RELIEF"
-        const val ACTION_QUICK = "com.headachediary.action.QUICK"
-        const val ACTION_DISMISS = "com.headachediary.action.DISMISS"
+        const val ACTION_RELIEF = "com.headachediary.opensource.action.RELIEF"
+        const val ACTION_QUICK = "com.headachediary.opensource.action.QUICK"
+        const val ACTION_DISMISS = "com.headachediary.opensource.action.DISMISS"
         const val EXTRA_ATTACK_ID = "attack_id"
         const val EXTRA_RELIEF = "relief"
 

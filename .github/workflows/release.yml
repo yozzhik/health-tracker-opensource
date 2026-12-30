@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: Explicit Android version code, greater than 71 and all existing release tags
+        description: Explicit Android version code, at least 1 and greater than all existing OSS release tags
         required: true
         type: string
       confirmation:
@@ -94,14 +94,14 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $env:SIGNING_STORE_FILE) { Remove-Item -LiteralPath $env:SIGNING_STORE_FILE }
           }
-      - name: Verify package and legacy signer
+      - name: Verify package and dedicated OSS signer
         env:
-          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+          EXPECTED_OSS_SIGNER_SHA256: ${{ secrets.EXPECTED_OSS_SIGNER_SHA256 }}
         shell: pwsh
         run: ./.github/scripts/verify-release-apk.ps1 -ApkPath (Join-Path $env:RELEASE_DIR 'headache-diary.apk') -VersionCode $env:VERSION_CODE
       - name: Create draft, verify downloads, and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+          EXPECTED_OSS_SIGNER_SHA256: ${{ secrets.EXPECTED_OSS_SIGNER_SHA256 }}
         shell: pwsh
         run: ./.github/scripts/publish-release.ps1 -Confirmation $env:RELEASE_CONFIRMATION

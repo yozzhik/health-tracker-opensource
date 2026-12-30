@@ -10,8 +10,8 @@ function Get-HealthVersionCode {
     param([Parameter(Mandatory)][string]$Value)
     if ($Value -notmatch '^[1-9][0-9]{0,9}$') { throw 'Version code must be a positive decimal integer.' }
     $code = 0L
-    if (![long]::TryParse($Value, [ref]$code) -or $code -le 71 -or $code -gt 65534) {
-        throw 'Version code must exceed legacy maximum 71 and fit both Android versionCode and Windows assembly version fields.'
+    if (![long]::TryParse($Value, [ref]$code) -or $code -lt 1 -or $code -gt 65534) {
+        throw 'Version code must be a positive independent Open Source build number within Android/Windows version limits.'
     }
     return [int]$code
 }
@@ -41,7 +41,7 @@ function Assert-ReleaseVersionAvailable {
     if ($LASTEXITCODE -ne 0) { throw 'Could not inventory tags.' }
     $releases = @(gh api --paginate "repos/$script:HealthReleaseRepo/releases?per_page=100" --jq '.[].tag_name')
     if ($LASTEXITCODE -ne 0) { throw 'Could not inventory releases.' }
-    $highest = 71L
+    $highest = 0L
     foreach ($value in @($refs) + @($releases)) {
         if ($value -match '^(?:refs/tags/)?v0\.3\.([0-9]+)$') {
             $number = 0L

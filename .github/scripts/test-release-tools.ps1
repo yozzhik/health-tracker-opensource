@@ -8,8 +8,8 @@ function Assert-Throws {
     if (!$failed) { throw "Expected rejection: $Label" }
 }
 
-if ((Get-HealthVersionCode '72') -ne 72 -or (Get-HealthVersionCode '65534') -ne 65534) { throw 'Compatible version rejected.' }
-foreach ($value in @('71','0','072','-1','65535','2100000001','abc')) {
+if ((Get-HealthVersionCode '1') -ne 1 -or (Get-HealthVersionCode '65534') -ne 65534) { throw 'Compatible version rejected.' }
+foreach ($value in @('0','01','-1','65535','2100000001','abc')) {
     Assert-Throws { Get-HealthVersionCode $value } "invalid version $value"
 }
 Assert-Throws { Assert-TrustedReleaseContext 'no' } 'missing explicit confirmation'

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Дневник головной боли</string>
+    <string name="app_name">Дневник головной боли · OSS</string>
     <string name="widget_calendar">Календарь головной боли</string>
     <string name="widget_calendar_desc">Текущий месяц, дни с болью и выделенная сегодняшняя дата. Растяните для полного обзора.</string>
     <string name="widget_pain">БОЛИТ ГОЛОВА</string>

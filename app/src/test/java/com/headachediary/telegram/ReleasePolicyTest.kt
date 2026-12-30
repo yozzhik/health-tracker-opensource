@@ -6,6 +6,7 @@ import java.net.URL
 
 class ReleasePolicyTest {
     @Test fun onlyStrictlyNewStableVersionAccepted() {
+        assertEquals(1, ReleasePolicy.newerVersion("v0.3.1", 0))
         assertEquals(72, ReleasePolicy.newerVersion("v0.3.72", 71))
         assertNull(ReleasePolicy.newerVersion("v0.3.71", 71))
         assertNull(ReleasePolicy.newerVersion("v0.3.72-preview", 71))

@@ -42,9 +42,9 @@ jobs:
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
-      - name: Set version above legacy maximum
+      - name: Set independent OSS build number
         shell: bash
-        run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "VERSION_CODE=$((GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Confirm Android SDK
         shell: bash
         run: bash .github/scripts/ensure-android-sdk.sh
@@ -81,7 +81,7 @@ jobs:
       - name: Compile and verify Windows x64 (no publishing)
         shell: pwsh
         run: |
-          $code = 71 + [int]$env:GITHUB_RUN_NUMBER
+          $code = [int]$env:GITHUB_RUN_NUMBER
           dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contained true "-p:Version=0.3.$code" -o portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $check = Start-Process -FilePath .\portable\HeadacheDiary.OpenSource.exe -ArgumentList '--verify preview' -Wait -PassThru
@@ -116,9 +116,9 @@ jobs:
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
-      - name: Set version above legacy maximum
+      - name: Set independent OSS build number
         shell: bash
-        run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "VERSION_CODE=$((GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Confirm Android SDK
         run: bash .github/scripts/ensure-android-sdk.sh
       - name: Build with existing protected release identity
@@ -139,15 +139,15 @@ jobs:
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$SIGNING_STORE_FILE"
           unset SIGNING_KEYSTORE_BASE64
           gradle --no-daemon testDebugUnitTest assembleRelease --stacktrace
-      - name: Verify legacy signing identity and monotonic version
+      - name: Verify dedicated OSS signing identity and monotonic version
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+          EXPECTED_OSS_SIGNER_SHA256: ${{ secrets.EXPECTED_OSS_SIGNER_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
-          expected="${EXPECTED_LEGACY_SIGNER_SHA256,,}"
-          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing protected legacy certificate fingerprint"; exit 1; }
+          expected="${EXPECTED_OSS_SIGNER_SHA256,,}"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing protected OSS certificate fingerprint"; exit 1; }
           apk=app/build/outputs/apk/release/app-release.apk
           for name in GPL-3.0.txt APP-NOTICE.md SOURCE-URL.txt Apache-2.0.txt FONT-NOTICES.txt Manrope-OFL.txt Unbounded-OFL.txt; do
             jar tf "$apk" | grep -Fx "assets/licenses/$name" >/dev/null
@@ -159,18 +159,18 @@ jobs:
           new=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
           test "$(printf '%s\n' "$new" | wc -l)" -eq 1
           test "${new,,}" = "$expected"
-          oldcode=71
+          oldcode=0
           tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
           tag=$(printf '%s\n' "$tags" | grep -Ex 'v0\.3\.[0-9]+' | sort -V | tail -1 || true)
           if [[ -n "$tag" ]]; then
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern headache-diary.apk --dir "$baseline"
             old=$("$tools/apksigner" verify --print-certs "$baseline/headache-diary.apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
             test "$old" = "$new"
-            prior=$("$tools/aapt" dump badging "$baseline/headache-diary.apk" | sed -n "s/^package: name='com.headachediary' versionCode='\([0-9]*\)'.*/\1/p")
-            test "$prior" -ge 72
+            prior=$("$tools/aapt" dump badging "$baseline/headache-diary.apk" | sed -n "s/^package: name='com\.headachediary\.opensource' versionCode='\([0-9]*\)'.*/\1/p")
+            test "$prior" -ge 1
             oldcode="$prior"
           fi
-          newcode=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='com.headachediary' versionCode='\([0-9]*\)'.*/\1/p")
+          newcode=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='com\.headachediary\.opensource' versionCode='\([0-9]*\)'.*/\1/p")
           test "$newcode" -eq "$VERSION_CODE"
           test "$newcode" -gt "$oldcode"
           echo "APK package, protected signing identity and version verified; not published."

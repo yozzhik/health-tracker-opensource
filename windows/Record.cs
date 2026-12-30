@@ -32,7 +32,32 @@ internal sealed partial class MainWindow
         ? array.Select(n=>n!.ToString()).ToArray() : [];
     static JsonArray Strings(IEnumerable<string> names) => new(names.Select(s=>(JsonNode?)JsonValue.Create(s)).ToArray());
     int WindowHours => data["desktop"]?["hours"]?.GetValue<int>() ?? 8;
-    JsonNode? Recent => All.Where(e=>Diary.Time(e)>DateTime.Now.AddHours(-WindowHours)).OrderByDescending(Diary.Time).FirstOrDefault();
+    sealed class JournalRow(JsonNode entry)
+    {
+        internal JsonNode Entry { get; } = entry;
+        string? text;
+        internal bool Matches(string query)
+        {
+            if (query.Length == 0) return true;
+            if (text == null)
+            {
+                var time = Diary.Time(Entry);
+                text = $"{time:dd.MM.yyyy} {time:d MMMM} {MedicineText(Entry)} {Entry["note"]} {string.Join(" ",Values(Entry["symptoms"]))}";
+            }
+            return text.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        }
+    }
+
+    JournalRow[]? journal;
+    JournalRow[] JournalRows => journal ??= All.OrderByDescending(Diary.Time).Select(e => new JournalRow(e)).ToArray();
+    JsonNode? Recent
+    {
+        get
+        {
+            var latest = JournalRows.FirstOrDefault()?.Entry;
+            return latest != null && Diary.Time(latest) > DateTime.Now.AddHours(-WindowHours) ? latest : null;
+        }
+    }
     long? quickId;
     DateTime undoUntil;
     DateTime? journalMonth;
@@ -45,8 +70,18 @@ internal sealed partial class MainWindow
         var filters=new WrapPanel();Add(center,filters);
         var list=new StackPanel();Add(center,list,0);
         int limit=24;
-        void Refresh()
+        JsonNode[]? displayed=null;
+        void Refresh(bool typing=false)
         {
+            string query=search.Text.Trim();
+            // One extra match tells us whether to keep the "show more" button.
+            var results=JournalRows
+                .Where(row=>journalMonth==null || MonthOf(Diary.Date(row.Entry))==journalMonth)
+                .Where(row=>!onlyMeds||HasMedicine(row.Entry))
+                .Where(row=>row.Matches(query))
+                .Take(limit+1).Select(row=>row.Entry).ToArray();
+            if(typing && displayed!=null && displayed.SequenceEqual(results))return;
+            displayed=results;
             list.Children.Clear();filters.Children.Clear();
             void Filter(string text,bool active,Action change)
             {
@@ -56,11 +91,6 @@ internal sealed partial class MainWindow
             Filter("Все записи",!onlyMeds && journalMonth==null,()=>{onlyMeds=false;journalMonth=null;});
             Filter("С лекарствами",onlyMeds,()=>onlyMeds=!onlyMeds);
             if(journalMonth!=null)Filter(journalMonth.Value.ToString("MMMM yyyy")+" ×",true,()=>journalMonth=null);
-            string query=search.Text.Trim();
-            var results=(journalMonth is DateTime filterMonth?InMonth(filterMonth):All)
-                .Where(e=>!onlyMeds||HasMedicine(e))
-                .Where(e=>query=="" || $"{Diary.Time(e):dd.MM.yyyy} {Diary.Time(e):d MMMM} {MedicineText(e)} {e["note"]} {string.Join(" ",Values(e["symptoms"]))}".Contains(query,StringComparison.CurrentCultureIgnoreCase))
-                .OrderByDescending(Diary.Time).ToArray();
             if(results.Length==0) Add(list,Label(Entries.Count==0?"Пока нет записей.":"По этим условиям записей нет.",15,Muted));
             DateTime? previous=null;
             foreach(var entry in results.Take(limit))
@@ -71,7 +101,7 @@ internal sealed partial class MainWindow
             }
             if(results.Length>limit)Add(list,ActionButton("Показать ещё",()=>{limit+=24;Refresh();}));
         }
-        search.TextChanged+=(_,_)=>{limit=24;Refresh();};
+        search.TextChanged+=(_,_)=>{limit=24;Refresh(typing:true);};
         Refresh();
     }
     void Record()
@@ -89,7 +119,7 @@ internal sealed partial class MainWindow
         Add(heading,Label(recent==null?"Заполнить опросник":"Изменить запись · "+Diary.Time(recent).ToString("d MMM HH:mm"),14),0);
         open.Content=heading;open.Padding=new Thickness(16,18,16,18);
         Add(box,open);
-        var lastQuick=All.FirstOrDefault(e=>e["id"]?.GetValue<long>()==quickId && e["quick"]?.GetValue<bool>()==true);
+        var lastQuick=quickId==null?null:All.FirstOrDefault(e=>e["id"]?.GetValue<long>()==quickId && e["quick"]?.GetValue<bool>()==true);
         if(quickId!=null && lastQuick!=null && DateTime.Now<undoUntil)
             Add(box,ActionButton("Записано   ·   Отменить",()=>{
                 if(DateTime.Now<undoUntil)

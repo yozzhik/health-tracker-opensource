@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.headachediary.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -42,9 +43,10 @@ object Updater {
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         _available.value = null
         val release = JSONObject(readText(URL(RELEASE_API), metadata = true, maxBytes = 1_000_000))
-        check(!release.optBoolean("draft") && !release.optBoolean("prerelease")) { "Релиз не является стабильным" }
+        check(!release.getBoolean("draft") && !release.getBoolean("prerelease")) { "Релиз не является стабильным" }
         val tag = release.getString("tag_name")
-        val code = ReleasePolicy.newerVersion(tag, currentVersionCode) ?: return@withContext null
+        val code = ReleasePolicy.newerVersion(tag, 0) ?: error("Неизвестный формат версии")
+        if (code <= currentVersionCode) return@withContext null
         val assets = release.getJSONArray("assets")
         val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
             .singleOrNull { it.optString("name") == "headache-diary.apk" }
@@ -66,21 +68,21 @@ object Updater {
 
     suspend fun download(context: Context, info: UpdateInfo, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
-            check(info.versionCode > currentVersionCode)
+            check(ReleasePolicy.newerVersion(info.tag, currentVersionCode) == info.versionCode)
             check(info.size in 1L..MAX_APK_BYTES)
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val target = File(dir, "headache-diary-${info.versionCode}.apk")
-            val temp = File(dir, "headache-diary-${info.versionCode}.download.apk")
-            temp.delete()
-            target.delete()
-            val connection = connect(ReleasePolicy.assetUrl(info.tag, "headache-diary.apk"))
+            val temp = File.createTempFile("update-", ".apk", dir)
+            var connection: HttpURLConnection? = null
             try {
+                connection = connect(ReleasePolicy.assetUrl(info.tag, "headache-diary.apk"))
                 val digest = MessageDigest.getInstance("SHA-256")
                 var total = 0L
                 connection.inputStream.use { input ->
                     temp.outputStream().use { output ->
                         val buffer = ByteArray(32 * 1024)
                         while (true) {
+                            ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
@@ -98,7 +100,7 @@ object Updater {
                 check(temp.renameTo(target)) { "Не удалось сохранить проверенный APK" }
                 target
             } finally {
-                connection.disconnect()
+                connection?.disconnect()
                 temp.delete()
             }
         }
@@ -151,14 +153,16 @@ object Updater {
     }
 
     @Suppress("DEPRECATION")
-    private fun verifyArchive(context: Context, apk: File, expectedCode: Long? = null) {
+    private fun verifyArchive(context: Context, apk: File, expectedCode: Long) {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val current = pm.getPackageInfo(context.packageName, flags)
         val candidate = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: error("Некорректный APK")
-        check(candidate.packageName == context.packageName) { "APK другого приложения" }
+        check(context.packageName == "com.headachediary.opensource" && candidate.packageName == context.packageName) {
+            "APK другого приложения"
+        }
         fun code(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        check(code(candidate) > code(current) && (expectedCode == null || code(candidate) == expectedCode)) {
+        check(code(candidate) > code(current) && code(candidate) == expectedCode) {
             "Версия APK не подходит для обновления"
         }
         fun signers(info: PackageInfo): List<String> {
@@ -182,8 +186,24 @@ object Updater {
         )
     }
 
-    fun install(context: Context, apk: File) {
-        verifyArchive(context, apk)
+    suspend fun install(context: Context, apk: File, info: UpdateInfo) {
+        withContext(Dispatchers.IO) {
+            check(ReleasePolicy.newerVersion(info.tag, currentVersionCode) == info.versionCode)
+            check(apk.length() == info.size) { "Размер APK изменился" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            apk.inputStream().use { input ->
+                val buffer = ByteArray(32 * 1024)
+                while (true) {
+                    ensureActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(actual.equals(info.sha256, ignoreCase = true)) { "SHA256 APK не совпадает" }
+            verifyArchive(context, apk, info.versionCode.toLong())
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
         context.startActivity(
             Intent(Intent.ACTION_VIEW)

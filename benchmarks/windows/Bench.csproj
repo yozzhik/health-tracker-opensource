@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>HeadacheDiary.Bench</StartupObject>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../windows/*.cs" />
+    <Resource Include="../../app/src/main/res/font/*.ttf" Link="Fonts/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

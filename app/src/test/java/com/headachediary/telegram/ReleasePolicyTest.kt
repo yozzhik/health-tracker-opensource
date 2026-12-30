@@ -12,6 +12,9 @@ class ReleasePolicyTest {
         assertNull(ReleasePolicy.newerVersion("v0.3.72-preview", 71))
         assertNull(ReleasePolicy.newerVersion("v0.3.999999999999999", 71))
         assertNull(ReleasePolicy.newerVersion("v0.3.072", 71))
+        assertEquals(65534, ReleasePolicy.newerVersion("v0.3.65534", 65533))
+        assertNull(ReleasePolicy.newerVersion("v0.3.65535", 1))
+        assertNull(ReleasePolicy.newerVersion("v0.3.1", 2))
     }
 
     @Test fun checksumMustIdentifyExactlyOneApk() {

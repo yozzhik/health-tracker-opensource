@@ -46,6 +46,12 @@ interface AttackDao {
     @Query("SELECT * FROM attacks ORDER BY timeMillis")
     suspend fun all(): List<Attack>
 
+    @Query("SELECT timeMillis / 60000 FROM attacks")
+    suspend fun recordedMinutes(): List<Long>
+
+    @Query("SELECT COUNT(DISTINCT epochDay) FROM attacks WHERE epochDay BETWEEN :from AND :to")
+    suspend fun painDays(from: Long, to: Long): Int
+
     @Query("SELECT COUNT(*) FROM attacks WHERE epochDay = :day")
     suspend fun countForDay(day: Long): Int
 

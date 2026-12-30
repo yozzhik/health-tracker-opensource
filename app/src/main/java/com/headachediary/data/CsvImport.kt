@@ -11,6 +11,15 @@ import java.time.ZoneId
 object CsvImport {
     class Result(val attacks: List<Attack>, val noPainRows: Int, val badRows: Int)
 
+    /** A row can duplicate an earlier row of this file as well as a saved entry. */
+    internal fun freshRows(rows: List<Attack>, recordedMinutes: List<Long>): List<Attack> {
+        val seen = recordedMinutes.toHashSet()
+        return rows.filter {
+            val minute = it.timeMillis / 60_000
+            minute - 1 !in seen && minute + 1 !in seen && seen.add(minute)
+        }
+    }
+
     /** Разбор CSV (RFC 4180): кавычки, запятые и переносы строк внутри полей. */
     fun parse(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()

@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
         var folder=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(file)!,"Backups"));
         var old=folder.GetFiles("diary-*.json").OrderByDescending(x=>x.LastWriteTimeUtc).ToArray();
         if(old.Length>0 && old[0].LastWriteTimeUtc>DateTime.UtcNow.AddDays(-7))return;
-        Diary.Write(Path.Combine(folder.FullName,$"diary-{DateTime.Now:yyyyMMdd-HHmmss}.json"),data.DeepClone().AsObject());
+        Diary.Write(Path.Combine(folder.FullName,$"diary-{DateTime.Now:yyyyMMdd-HHmmss}.json"),data);
         foreach(var stale in old.Skip(4))stale.Delete();
     }
 
@@ -140,30 +140,53 @@ internal sealed partial class MainWindow
         timer.Start();
         Closed+=(_,_)=>timer.Stop();
     }
+    bool transferring;
+    async void Transfer(Func<Task> action)
+    {
+        if (transferring) return;
+        transferring = true;
+        try { await action(); }
+        catch (Exception ex) { if (IsLoaded) MessageBox.Show(this, ex.Message, "Дневник"); }
+        finally { transferring = false; }
+    }
+
+    bool CanFinishImport(JsonObject source)
+    {
+        if (!IsLoaded || page != 3 || settingsTab != 1 || editing) return false;
+        if (ReferenceEquals(source, data)) return true;
+        message.Text = "Дневник изменился. Повторите импорт.";
+        return false;
+    }
+
     void Files()
     {
         var backup=Section(center,"Резервная копия");
         Add(backup,Label("Перенос между Android и Windows через файл JSON. На телефоне откройте «Отчёты и данные» и выберите экспорт дневника.",15,Muted),20);
-        Add(backup,ActionButton("Импортировать дневник",()=>{
+        Add(backup,ActionButton("Импортировать дневник",()=>Transfer(async ()=>{
             var picker = new OpenFileDialog { Filter = "Дневник JSON|*.json" };
             if (picker.ShowDialog(this) != true) return;
-            var copy = Diary.Read(picker.FileName);
+            var source = data;
+            var path = picker.FileName;
+            var copy = await Task.Run(() => Diary.Read(path));
+            if (!CanFinishImport(source)) return;
             copy["desktop"]=data["desktop"]?.DeepClone();
             if (MessageBox.Show(this,$"Заменить дневник на ПК? Записей в файле — {copy["attacks"]!.AsArray().Count}. Предыдущая версия сохранится рядом с дневником.",
                 "Импорт",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (File.Exists(file)) File.Copy(file,file+"."+DateTime.Now.ToString("yyyyMMdd-HHmmssfff")+".bak");
             Commit(copy);
             message.Text = $"Загружено записей — {Entries.Count}";
-        }));
-        Add(backup,ActionButton("Экспортировать JSON",()=>{
+        })));
+        Add(backup,ActionButton("Экспортировать JSON",()=>Transfer(async ()=>{
             var picker = new SaveFileDialog { FileName = $"headache-{DateTime.Today:yyyy-MM-dd}.json", Filter = "Дневник JSON|*.json" };
             if (picker.ShowDialog(this) != true) return;
-            var copy=data.DeepClone().AsObject();
-            copy.Remove("desktop");
-            Diary.Write(picker.FileName,copy);
+            var path=picker.FileName;
+            if (Path.GetFullPath(path).Equals(Path.GetFullPath(file),StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Выберите отдельный файл для копии.");
+            var snapshot=data;
+            await Task.Run(() => Diary.Write(path,snapshot,export:true));
             message.Text = "Копия сохранена.";
-        }));
-        Add(backup,ActionButton("Добавить записи Migrebot из CSV",ImportCsv));
+        })));
+        Add(backup,ActionButton("Добавить записи Migrebot из CSV",()=>Transfer(ImportCsv)));
         if(message.Parent is Panel oldParent)oldParent.Children.Remove(message);
         Add(backup,message);
         var info=Section(side,"О приложении");
@@ -173,7 +196,55 @@ internal sealed partial class MainWindow
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             Process.Start(new ProcessStartInfo(Path.GetDirectoryName(file)!) { UseShellExecute = true });
         }));
-        Add(info,ActionButton("Обновления на GitHub",()=>Process.Start(new ProcessStartInfo(
-            "https://github.com/fedor-kasper/health-tracker/releases/latest") { UseShellExecute = true })));
+        var status = Label("",13,Mint);
+        Add(info,ActionButton("Обновления на GitHub",()=>{
+            if (status.Parent == null) Add(info,status,0);
+            CheckUpdates(status);
+        }));
+    }
+
+    bool checkingUpdates;
+    async void CheckUpdates(TextBlock status)
+    {
+        if (checkingUpdates) return;
+        checkingUpdates = true;
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        void Stop(object? sender, EventArgs args) => cancel.Cancel();
+        Closed += Stop;
+        try
+        {
+            var version = typeof(MainWindow).Assembly.GetName().Version!;
+            var updater = ReleaseUpdater.Public;
+            status.Text = "Проверка обновлений…";
+            var release = await updater.Check(version, cancel.Token);
+            if (!IsLoaded || !status.IsLoaded) return;
+            if (release == null) { status.Text = "У вас последняя версия."; return; }
+            cancel.CancelAfter(Timeout.InfiniteTimeSpan);
+            status.Text = $"Доступна версия {release.Tag}.";
+            var picker = new OpenFolderDialog {
+                Title = $"Куда скачать и распаковать {release.Tag} в отдельную папку?"
+            };
+            if (picker.ShowDialog(this) != true) return;
+            status.Text = "Загрузка и проверка обновления…";
+            cancel.CancelAfter(TimeSpan.FromMinutes(10));
+            var parent = picker.FolderName;
+            var folder = await Task.Run(() => updater.Stage(release, version, parent, cancel.Token));
+            if (!IsLoaded) return;
+            status.Text = $"Готово. Закройте дневник и запустите HeadacheDiary.OpenSource.exe из {folder}.";
+            try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { /* The full folder path remains visible. */ }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (IsLoaded) status.Text = ex is OperationCanceledException
+                ? "Время ожидания истекло. Повторите проверку."
+                : ex is IOException ? ex.Message
+                : "Обновление не завершено. Проверьте соединение и папку загрузки. Текущая версия сохранена.";
+        }
+        finally
+        {
+            Closed -= Stop;
+            checkingUpdates = false;
+        }
     }
 }

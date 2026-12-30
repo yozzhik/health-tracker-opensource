@@ -1,20 +1,12 @@
 package com.headachediary.widget
 
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
-import androidx.glance.action.Action
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -22,16 +14,9 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.*
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import com.headachediary.MainActivity
-import com.headachediary.R
 import com.headachediary.data.*
 import com.headachediary.repository
-import com.headachediary.ui.DiaryColors
 import com.headachediary.ui.RU
 import com.headachediary.ui.formatTime
 import com.headachediary.ui.ruPlural
@@ -39,25 +24,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-
-/** Предпросмотры используют ту же разметку, но в них нет ни одного действия. */
-internal fun GlanceModifier.interactive(preview: Boolean, action: Action) =
-    if (preview) this else clickable(action)
-
-internal val whiteInk = ColorProvider(Color.White)
-internal val mintInk = ColorProvider(Color(0xFFB7F9D8))
-internal val darkInk = ColorProvider(Color(0xFF102E23))
-
-@Composable
-internal fun WidgetLabel(
-    value: String, size: Int, ink: ColorProvider = whiteInk, bold: Boolean = false,
-    modifier: GlanceModifier = GlanceModifier, lines: Int = 1,
-) {
-    Text(value, modifier, style = TextStyle(
-        color = ink, fontSize = size.sp, textAlign = TextAlign.Center,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-    ), maxLines = lines)
-}
 
 internal data class WidgetData(
     val today: LocalDate,
@@ -69,7 +35,6 @@ internal data class WidgetData(
 
 class TodayWidget : InfoWidget()
 class LastEntryWidget : InfoWidget()
-class FortnightWidget : InfoWidget()
 class SummaryWidget : InfoWidget()
 class MedsWidget : InfoWidget()
 
@@ -105,151 +70,225 @@ sealed class InfoWidget : GlanceAppWidget() {
     internal fun Content(data: WidgetData, preview: Boolean) {
         val context = LocalContext.current
         val today = data.today
-        val size = LocalSize.current
-        val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
-        val width = size.width.value / scale
-        val height = size.height.value / scale
-        val compact = height < 77
         val intent = when (this) {
             is TodayWidget -> MainActivity.dayIntent(context, today.toEpochDay())
             is LastEntryWidget -> data.latest?.let { MainActivity.dayIntent(context, it.epochDay) }
                 ?: MainActivity.questionnaireIntent(context)
             else -> MainActivity.statsIntent(context)
         }
+        val colors = Surface
         val background = when (this) {
-            is TodayWidget -> R.drawable.widget_mint_bg
-            is LastEntryWidget, is MedsWidget -> R.drawable.widget_night_bg
-            else -> R.drawable.widget_hero_bg
+            is TodayWidget -> colors.today
+            is FortnightWidget -> Pine
+            is MedsWidget -> colors.medicine
+            else -> colors.paper
         }
-        val card = GlanceModifier.fillMaxSize().background(ImageProvider(background))
-            .cornerRadius(24.dp).interactive(preview, actionStartActivity(intent))
-            .padding(horizontal = if (width >= 180) 13.dp else 4.dp, vertical = if (compact) 2.dp else 7.dp)
-        Column(card, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
-            when (this@InfoWidget) {
-                is TodayWidget -> {
-                    val day = countRange(data.entries, today, today)
-                    val title = if (width > 142) "Сегодня  ·  ${today.format(shortDate)}" else "Сегодня"
-                    val muted = ColorProvider(Color(0xFF255B43))
-                    if (height >= 50) WidgetLabel(title, 12, muted)
-                    val count = day.attacks
-                    WidgetLabel(if (count == 0) "Нет записей" else "$count " + ruPlural(count, "запись", "записи", "записей"),
-                        if (width >= 120 && !compact) 19 else 14, darkInk, bold = true)
-                    if (height >= 77) WidgetLabel(
-                        if (count == 0) "+  Добавить" else "Приёмов  ·  ${day.intakes}", 12, muted)
-                }
-                is LastEntryWidget -> {
-                    val entry = data.latest
-                    val tall = height >= 120 && width >= 150
-                    if (height >= 52) WidgetLabel(if (width > 124) "Последняя запись" else "Последняя", 12, mintInk)
-                    if (entry == null) {
-                        if (tall) WidgetLabel("Записей пока нет", 17, bold = true)
-                        WidgetLabel("+  Добавить", 14, mintInk, true)
-                    } else {
-                        val date = LocalDate.ofEpochDay(entry.epochDay)
-                        val stamp = if (date == today) "Сегодня" else date.format(fullDate)
-                        val time = formatTime(entry.timeMillis)
-                        if (tall) {
-                            WidgetLabel(time, 29, bold = true)
-                            WidgetLabel(stamp, 13, mintInk)
-                            Spacer(GlanceModifier.height(8.dp))
-                        } else {
-                            WidgetLabel(if (width >= 119) "$stamp  ·  $time" else stamp, if (width > 185) 18 else 14, bold = true)
-                        }
-                        if (!compact) {
-                            val rating = if (entry.severity == null) "Без оценки" else "Сила  ${entry.intensity} / ${entry.scaleMax}"
-                            val accent = entry.severity?.let { DiaryColors.forSeverity(it) } ?: Color(0xFFB7F9D8)
-                            WidgetLabel(rating, 11, darkInk, true, GlanceModifier.background(accent).cornerRadius(12.dp)
-                                .padding(horizontal = 10.dp, vertical = if (tall) 4.dp else 2.dp))
-                        }
-                    }
-                }
-                is FortnightWidget -> Fortnight(data, width, height)
-                is MedsWidget -> {
-                    val load = medLoad(data.entries, data.settings.overuseDays, today)
-                    val color = DiaryColors.forLoad(load.fraction)
-                    if (height >= 48) WidgetLabel(if (width < 62) "Табл." else "Таблетки", 10, mintInk)
-                    WidgetLabel("${load.days}/${load.limit}", if (width >= 65 && !compact) 21 else if (width >= 54) 16 else 12, bold = true)
-                    if (height >= 80) WidgetLabel("дней", 10, mintInk)
-                    if (height >= 39 && load.days > 0) {
-                        Spacer(GlanceModifier.height(3.dp))
-                        Box(GlanceModifier.size((size.width.value * .62f).dp, 5.dp).background(Color(0x40FFFFFF)).cornerRadius(3.dp)) {
-                            Box(GlanceModifier.size((size.width.value * .62f * load.fraction.coerceIn(.08f,1f)).dp, 5.dp)
-                                .background(color).cornerRadius(3.dp)) {}
-                        }
-                    }
-                }
-                is StatsWidget, is SummaryWidget -> {
-                    val summary = this@InfoWidget is SummaryWidget
-                    val month = thisMonth(data.entries, today)
-                    if (height >= 89 || !summary && height >= 77) WidgetLabel(if (summary) "Дни с болью  ·  Таблетки" else
-                        today.format(DateTimeFormatter.ofPattern("LLLL", RU)).replaceFirstChar { it.uppercase(RU) }, 12, mintInk)
-                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (summary) Metric(thisWeek(data.entries, today).painDays.toString(), "Неделя", compact, GlanceModifier.defaultWeight())
-                        Metric(month.painDays.toString(), if (summary) "Месяц" else "Боль", compact, GlanceModifier.defaultWeight())
-                        val meds = if (summary) "${month.medDays}/${data.settings.overuseDays}" else month.medDays.toString()
-                        Metric(meds, if (width < 150) "Табл." else "Таблетки", compact, GlanceModifier.defaultWeight())
-                    }
-                    if (summary && height >= 113) {
-                        Spacer(GlanceModifier.height(5.dp))
-                        WidgetLabel(data.latest?.let { "Последняя запись  ·  ${LocalDate.ofEpochDay(it.epochDay).format(fullDate)}" }
-                            ?: "Записей пока нет", 11, mintInk)
-                    }
-                }
-            }
+        val card = tile(background).interactive(preview, actionStartActivity(intent))
+        val s = space()
+        when (this) {
+            is TodayWidget -> Today(card, data, colors, s)
+            is LastEntryWidget -> LastEntry(card, data, colors, s)
+            is FortnightWidget -> Fortnight(card, data, s)
+            is MedsWidget -> Medication(card, data, colors, s)
+            is StatsWidget -> MonthCount(card, data, colors, s)
+            is SummaryWidget -> Summary(card, data, colors, s)
         }
     }
 }
 
-private val shortDate = DateTimeFormatter.ofPattern("d MMM", RU)
+internal val shortDate = DateTimeFormatter.ofPattern("d MMM", RU)
 private val fullDate = DateTimeFormatter.ofPattern("dd.MM.yy", RU)
 
+private fun LocalDate.monthName() = format(DateTimeFormatter.ofPattern("LLLL", RU)).replaceFirstChar { it.uppercase(RU) }
+
 @Composable
-private fun Metric(value: String, name: String, compact: Boolean, modifier: GlanceModifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        WidgetLabel(value, if (compact) 16 else 23, bold = true)
-        WidgetLabel(name, if (compact) 10 else 11, mintInk)
+private fun Today(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
+    val day = countRange(data.entries, data.today, data.today)
+    val n = day.attacks
+    val empty = n == 0
+    val action = when {
+        empty -> "Запись"
+        s.width < 124 || n >= 10 -> "$n зап."
+        else -> "$n " + ruPlural(n, "запись", "записи", "записей")
+    }
+    val roomy = s.width >= 166 && s.height >= 65
+    val tall = s.height >= 112
+    Row(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(GlanceModifier.defaultWeight()) {
+            if (tall) {
+                GlyphIcon(Glyph.CALENDAR, c.accent, 24)
+                Gap(8)
+            }
+            if (s.height >= 43) Label(if (s.width >= 198) "Сегодня, ${data.today.format(shortDate)}" else "Сегодня",
+                if (roomy) 14 else 12, c.accent)
+            Gap(if (tall) 5 else 2)
+            Label(action, if (roomy) 18 else if (empty) 15 else 13,
+                c.ink, bold = true)
+            if (tall && !empty) Label("Приёмов  ${day.intakes}", 12, c.muted)
+        }
+        if (s.width >= 106 && s.height >= 37) {
+            RoundIcon(if (empty) Glyph.ADD else Glyph.NEXT, if (roomy) 36 else 28, c.accent, c.paper)
+        }
     }
 }
 
 @Composable
-private fun Fortnight(data: WidgetData, width: Float, height: Float) {
-    val end = data.today
-    val pair = comparePeriods(data.entries, end.minusDays(13), end, data.firstDay)
-    val days = pair.current.painDays
-    val byDay = data.entries.groupBy { it.epochDay }
-    val delta = pair.painDayChange
-    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        WidgetLabel("14 дней", if (height >= 133) 16 else 13, mintInk, bold = true)
-        Spacer(GlanceModifier.defaultWeight())
-        WidgetLabel(if (width >= 195) "$days " + ruPlural(days, "день", "дня", "дней") + " с болью" else "$days / 14", if (height >= 133 && width >= 235) 18 else 15, bold = true)
+private fun LastEntry(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
+    val last = data.latest
+    val tall = s.height >= 120
+    val label = if (last == null) "Нет записей" else if (s.width >= 195) "Последняя запись" else "Приступ"
+    if (last == null) {
+        Row(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(Glyph.ADD, if (s.width < 155) 32 else 40, c.soft, c.accent)
+            Gap(10)
+            Column {
+                if (s.height >= 52) Label(label, 12, c.muted)
+                Label(if (tall || s.width > 242) "Добавить запись" else "Добавить", 15, c.ink, true, lines = if (tall) 2 else 1)
+            }
+        }
+        return
     }
-    if (height >= 73) {
-        Spacer(GlanceModifier.height(8.dp))
-        // В одной строке RemoteViews помещается не больше десяти непосредственных дочерних элементов.
-        Row(GlanceModifier.fillMaxWidth()) {
-            for (week in 0..1) {
-                Row(GlanceModifier.defaultWeight().padding(horizontal = 2.dp)) {
-                    for (i in 0..6) {
-                        val date = end.minusDays(13L - 7 * week - i)
-                        val records = byDay[date.toEpochDay()].orEmpty()
-                        val fill = if (records.isEmpty()) Color(0x33FFFFFF) else DiaryColors.forDay(records)
-                        Box(GlanceModifier.defaultWeight().height(if (height >= 133) 35.dp else if (height >= 105) 26.dp else 13.dp).padding(horizontal = 1.dp)) {
-                            Box(GlanceModifier.fillMaxSize().background(fill).cornerRadius(5.dp), contentAlignment = Alignment.Center) {
-                                if (height >= 105 && width >= 270) WidgetLabel(date.dayOfMonth.toString(), 10,
-                                    if (records.isEmpty()) whiteInk else ColorProvider(DiaryColors.contentOn(fill)))
-                            }
-                        }
-                    }
+    val date = LocalDate.ofEpochDay(last.epochDay)
+    val stamp = when (date) {
+        data.today -> "Сегодня"
+        data.today.minusDays(1) -> "Вчера"
+        else -> date.format(fullDate)
+    }
+    val rating = last.severity
+    val size = minOf(s.h - 18, s.w * .36f, if (tall) 88f else if (s.w >= 244) 66f else 54f).toInt()
+    val dial = size / s.scale >= 44 && s.width >= 143
+    Column(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (tall) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.CLOCK, c.accent, 18)
+                Gap(6)
+                Label(label, 14, c.ink, true)
+            }
+            Gap(12)
+        }
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight()) {
+                if (!tall && s.height >= 70) Label(label, if (s.w < 244) 11 else 12, c.muted)
+                Label(formatTime(last.timeMillis), when {
+                    tall && s.width >= 175 -> 32
+                    s.height >= 58 -> 22
+                    else -> 17
+                }, c.ink, true)
+                if (s.height >= 42) Label(stamp, 12, c.muted)
+            }
+            if (dial) {
+                val accent = when {
+                    rating == null -> Color.Gray
+                    rating <= .4f -> Color(0xFFD39B19)
+                    rating <= .7f -> Color(0xFFE58137)
+                    else -> Color(0xFFDA5455)
                 }
+                Dial(size, rating, accent, Color(0x44829A91)) {
+                    if (rating != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (size / s.scale >= 73) Label("Сила", 11, c.muted)
+                            Label("${last.intensity}/${last.scaleMax}", if (size / s.scale >= 62) 15 else 11, c.ink, true)
+                        }
+                    } else Label("—", 18, c.muted)
+                }
+            } else if (rating != null && s.width >= 105) Label("${last.intensity}/${last.scaleMax}", 13, c.accent, true)
+        }
+        if (tall && rating == null && s.height >= 146) Label("Без оценки", 12, c.muted)
+    }
+}
+
+@Composable
+private fun Medication(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
+    val load = medLoad(data.entries, data.settings.overuseDays, data.today)
+    val size = minOf(s.w - 8, s.h - 8, 100f).toInt().coerceAtLeast(26)
+    val accent = when {
+        load.exceeded -> Color(0xFFDB5554)
+        load.close -> Color(0xFFD88B24)
+        else -> Color(0xFF897BCD)
+    }
+    Row(card, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
+        val wide = s.width >= 154 && s.w - size >= 103 * s.scale
+        Dial(size, load.fraction, accent, Color(0x38766CAF)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val room = size / s.scale
+                if (room >= 39) GlyphIcon(Glyph.PILL, c.ink, if (room >= 60) 18 else 12)
+                Label("${load.days}/${load.limit}", when {
+                    room >= 68 -> 18
+                    room >= 52 -> 13
+                    else -> 10
+                }, c.ink, true)
+                if (room >= 79) Label("дней", 11, c.muted)
+            }
+        }
+        if (wide) {
+            Gap(10)
+            Column {
+                Label("Таблетки", 14, c.ink, true)
+                Label("Дней за месяц", 12, c.muted)
+                if (s.height >= 101 && load.exceeded) Label("Порог достигнут", 11, c.ink)
             }
         }
     }
-    if (height >= 88 && width >= 175) {
-        Spacer(GlanceModifier.height(7.dp))
-        WidgetLabel(when {
-            delta == null -> "Мало данных для сравнения"
-            delta == 0 -> "Как за предыдущие 14 дней"
-            else -> (if (delta > 0) "+$delta" else "$delta") + " дн. к предыдущим 14 дням"
-        }, 12, mintInk)
+}
+
+@Composable
+private fun MonthCount(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
+    val month = thisMonth(data.entries, data.today)
+    val tall = s.height >= 100
+    val tiny = s.height < 50 || s.width < 98
+    Column(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (s.height >= 77) {
+            Label(data.today.monthName(), if (tall) 16 else 12, c.accent, true)
+            if (tall) Gap(6)
+        }
+        listOf(Glyph.BOLT to month.painDays, Glyph.PILL to month.medDays).forEach { (icon, value) ->
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(icon, c.accent, if (s.width < 117) 13 else 17)
+                Gap(5)
+                if (!tiny) Label(if (icon == Glyph.BOLT) "Боль" else "Таблетки", if (s.width < 117) 10 else if (tall) 14 else 12, c.muted)
+                Spacer(GlanceModifier.defaultWeight())
+                Label(if (s.width >= 169) "$value дн." else "$value", if (tiny) 12 else if (tall) 18 else 14, c.ink, true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Summary(card: GlanceModifier, data: WidgetData, c: Surface, s: WidgetSpace) {
+    val week = thisWeek(data.entries, data.today)
+    val month = thisMonth(data.entries, data.today)
+    val compact = s.height < 108
+    val full = s.height >= 161
+    Column(card.padding(horizontal = s.inset.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!compact) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.CALENDAR, c.accent, 17)
+                Gap(7)
+                Label("Дни с болью", 15, c.ink, true)
+            }
+            Gap(if (full) 11 else 5)
+        }
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            for ((title, n) in listOf("Неделя" to week.painDays, "Месяц" to month.painDays)) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Label(if (compact && s.width > 210) "Боль · $title" else title, if (compact) 11 else 13, c.muted)
+                    Label("$n " + ruPlural(n,"день","дня","дней"), if (s.width < 170 || compact) 14 else if (full) 21 else 18, c.ink, true)
+                }
+            }
+        }
+        if (s.height >= 62) {
+            Gap(if (full) 9 else 4)
+            Row(GlanceModifier.fillMaxWidth().background(c.soft).cornerRadius(12.dp)
+                .padding(horizontal = 8.dp, vertical = if (full) 7.dp else 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.PILL, c.accent, 14)
+                Gap(5)
+                Label(if (s.width >= 249) "Таблетки за месяц" else "Таблетки", 12, c.accent, modifier = GlanceModifier.defaultWeight())
+                Label("${month.medDays}/${data.settings.overuseDays}", 13, c.accent, true)
+            }
+        }
+        if (full && s.width >= 175) {
+            Gap(8)
+            Label(data.latest?.let { "Последняя  ·  ${LocalDate.ofEpochDay(it.epochDay).format(fullDate)}" } ?: "Записей пока нет", 12, c.muted)
+        }
     }
 }

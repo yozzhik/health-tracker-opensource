@@ -5,11 +5,20 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.widget.FrameLayout
 import android.widget.RemoteViews
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -61,7 +70,7 @@ private fun example(today: LocalDate): WidgetData {
 
 private const val PIN_HELP = "Удерживайте пустое место на рабочем столе, откройте «Виджеты» и выберите дневник."
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WidgetsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -96,19 +105,31 @@ fun WidgetsScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
                 Category.entries.forEach { item ->
-                    FilterChip(selected = category == item, onClick = { category = item },
-                        label = { Text(item.label) }, shape = RoundedCornerShape(18.dp))
+                    val selected = item == category
+                    val scheme = MaterialTheme.colorScheme
+                    Box(
+                        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .selectable(selected, role = Role.Tab) { category = item },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(item.label, style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                            modifier = Modifier.background(if (selected) scheme.primary else Color.Transparent,
+                                RoundedCornerShape(18.dp)).padding(horizontal = 9.dp, vertical = 8.dp))
+                    }
                 }
             }
             if (compact) CompactPageControl(page, widgets.size) { page = it }
             key(category, page) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     item {
-                        Text(if (supportsPin) "На примерах — вымышленные записи. На рабочем столе видны ваши данные."
+                        Text(if (supportsPin) "В галерее — пример, на экране — ваши данные."
                             else "Примеры с вымышленными записями. $PIN_HELP",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -138,47 +159,53 @@ private fun GalleryCard(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
-            val width = minOf(maxWidth, (kind.columns * 84).dp)
-            val height = when (kind.rows) {
-                1 -> 86.dp
-                2 -> 134.dp
-                else -> 270.dp
-            }
-            val size = DpSize(width, height)
-            val renderer = remember(kind) { GlanceRemoteViews() }
-            var preview by remember(kind, size, configuration, data) { mutableStateOf<RemoteViews?>(null) }
-            var failed by remember(kind, size, configuration, data) { mutableStateOf(false) }
-            LaunchedEffect(kind, size, configuration, data) {
-                try {
-                    preview = withContext(Dispatchers.Default) {
-                        renderer.compose(context, size) { kind.Preview(data) }.remoteViews
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    failed = true
+    val title = stringResource(kind.title)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = minOf(maxWidth - 28.dp, (kind.columns * 78 - 8).dp)
+        val height = when (kind.rows) {
+            1 -> 82.dp
+            2 -> 168.dp
+            else -> 322.dp
+        }
+        val size = DpSize(width, height)
+        val renderer = remember(kind) { GlanceRemoteViews() }
+        var preview by remember(kind, size, configuration, data) { mutableStateOf<RemoteViews?>(null) }
+        var failed by remember(kind, size, configuration, data) { mutableStateOf(false) }
+        LaunchedEffect(kind, size, configuration, data) {
+            try {
+                preview = withContext(Dispatchers.Default) {
+                    renderer.compose(context, size) { kind.Preview(data) }.remoteViews
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
             }
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(kind.title), style = MaterialTheme.typography.titleMedium)
-                        val extra = if (count > 0) "  ·  На экране $count" else if (kind.isNew) "  ·  Новый" else ""
-                        Text("${kind.columns} × ${kind.rows}$extra", style = MaterialTheme.typography.labelMedium,
-                            color = if (count > 0 || kind.isNew) MaterialTheme.colorScheme.primary else muted)
-                    }
-                    if (canPin) FilledTonalButton(onClick = { pin(preview) },
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    val extra = if (count > 0) "  ·  На экране $count" else if (kind.isNew) "  ·  Новый" else ""
+                    Text("${kind.columns} × ${kind.rows}$extra", style = MaterialTheme.typography.labelMedium, color = muted)
+                }
+                if (canPin) {
+                    Button(onClick = { pin(preview) },
+                        modifier = Modifier.semantics { contentDescription = "Добавить виджет «$title»" },
                         contentPadding = PaddingValues(horizontal = 14.dp)) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Добавить")
+                        if (configuration.fontScale < 1.25f && this@BoxWithConstraints.maxWidth >= 314.dp) {
+                            Spacer(Modifier.width(4.dp))
+                            Text("Добавить")
+                        }
                     }
                 }
-                Box(Modifier.align(Alignment.CenterHorizontally).size(width, height).clip(RoundedCornerShape(24.dp)),
+            }
+            Box(Modifier.fillMaxWidth().height(height + 36.dp).clip(RoundedCornerShape(26.dp)),
+                contentAlignment = Alignment.Center) {
+                PreviewBackdrop(Modifier.matchParentSize())
+                Box(Modifier.size(width, height).shadow(7.dp, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center) {
                     val views = preview
                     when {
@@ -197,8 +224,31 @@ private fun GalleryCard(
                         }
                     }
                 }
-                Text(stringResource(kind.description), style = MaterialTheme.typography.bodySmall, color = muted)
             }
+            Text(stringResource(kind.description), style = MaterialTheme.typography.bodySmall, color = muted)
         }
+    }
+}
+
+/** Спокойный фон отделяет границы виджета от фона галереи в обеих темах. */
+@Composable
+private fun PreviewBackdrop(modifier: Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.linearGradient(listOf(Color(0xFFDCE4EF), Color(0xFFBCD7DA), Color(0xFFA3CAC4))))
+        fun ridge(start: Float, end: Float, control: Float, color: Color) {
+            val shape = Path().apply {
+                moveTo(0f, h * start)
+                cubicTo(w * .3f, h * control, w * .61f, h * (1f - control), w, h * end)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(shape, color)
+        }
+        ridge(.21f, .8f, .02f, Color(0x507E9FB6))
+        ridge(.83f, .23f, .98f, Color(0x5D548E89))
+        ridge(.54f, .79f, .34f, Color(0x35306470))
     }
 }

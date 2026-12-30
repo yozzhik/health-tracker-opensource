@@ -17,6 +17,13 @@ data class ImportSummary(val imported: Int, val duplicates: Int, val noPainDays:
 /** Дней с головной болью в месяц до курса и во время него. */
 data class CourseEffect(val beforePer30: Float?, val duringPer30: Float?, val duringDays: Int)
 
+internal fun quickIntensity(level: Int, scale: Int): Int =
+    when (level) {
+        0 -> kotlin.math.ceil(scale * 0.3).toInt()
+        1 -> kotlin.math.round(scale * 0.6).toInt()
+        else -> kotlin.math.round(scale * 0.9).toInt()
+    }.coerceIn(1, scale)
+
 class DiaryRepository(context: Context) {
     private val app = context.applicationContext
     private val db = DiaryDatabase.get(app)
@@ -45,19 +52,23 @@ class DiaryRepository(context: Context) {
         return attacks.latestSince(System.currentTimeMillis() - hours * HOUR_MS)
     }
 
-    /**
-     * Кнопка «ГБ»: записать боль без опросника.
-     * Возвращает false, если за последние N часов запись уже есть.
-     */
-    suspend fun recordQuick(): Long? {
-        if (recentAttack() != null) return null
-        val id = attacks.insert(
-            Attack(
-                epochDay = LocalDate.now().toEpochDay(),
-                timeMillis = System.currentTimeMillis(),
-                quick = true,
+    /** Проверяем интервал и сохраняем выбранную оценку одной транзакцией, включая быстрые повторные нажатия. */
+    suspend fun recordQuick(level: Int? = null, allowUndo: Boolean = false): Long? {
+        val prefs = settings.current()
+        val id = db.withTransaction {
+            val now = System.currentTimeMillis()
+            if (attacks.latestSince(now - prefs.windowHours * HOUR_MS) != null) return@withTransaction null
+            attacks.insert(
+                Attack(
+                    epochDay = LocalDate.now().toEpochDay(),
+                    timeMillis = now,
+                    quick = true,
+                    intensity = level?.let { quickIntensity(it, prefs.scaleMax) },
+                    scaleMax = if (level != null) prefs.scaleMax else null,
+                )
             )
-        )
+        } ?: return null
+        if (allowUndo) settings.setUndo(id)
         refreshWidgets()
         return id
     }
@@ -77,11 +88,7 @@ class DiaryRepository(context: Context) {
     suspend fun quizIntensity(id: Long, level: Int) {
         val attack = attacks.get(id) ?: return
         val scale = attack.scaleMax ?: settings.current().scaleMax
-        val value = when (level) {
-            0 -> kotlin.math.ceil(scale * 0.3).toInt()
-            1 -> kotlin.math.round(scale * 0.6).toInt()
-            else -> kotlin.math.round(scale * 0.9).toInt()
-        }.coerceIn(1, scale)
+        val value = quickIntensity(level, scale)
         // Быстрая запись остаётся быстрой: статус кнопки считается только по подробному опроснику.
         attacks.update(attack.copy(intensity = value, scaleMax = scale))
         refreshWidgets()

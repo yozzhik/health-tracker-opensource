@@ -1,50 +1,28 @@
 package com.headachediary.widget
 
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.glance.unit.ColorProvider
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.size
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import androidx.glance.layout.*
 import com.headachediary.MainActivity
-import com.headachediary.R
 import com.headachediary.data.Attack
 import com.headachediary.repository
-import com.headachediary.ui.DiaryColors
-import com.headachediary.ui.RU
 import com.headachediary.ui.ruPlural
+import com.headachediary.ui.RU
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
-import kotlin.math.floor
-import kotlin.math.min
 
 /** Столбцы — дни недели от понедельника, каждая строка — одна неделя. */
 class CalendarWidget : GlanceAppWidget() {
@@ -54,7 +32,7 @@ class CalendarWidget : GlanceAppWidget() {
         val repo = context.repository
         val today = LocalDate.now()
         val from = today.withDayOfMonth(1).toEpochDay()
-        val to = today.plusDays(1).toEpochDay()
+        val to = today.toEpochDay()
         val initial = repo.range(from, to)
         provideContent {
             val attacks by remember { repo.observeRange(from, to) }.collectAsState(initial)
@@ -81,69 +59,98 @@ internal val calendarLabels = listOf("Пн","Вт","Ср","Чт","Пт","Сб","
 internal fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>, preview: Boolean = false) {
     val context = LocalContext.current
     val month = CalendarMonth(today, byDay)
-    val size = LocalSize.current
-    val narrow = size.width.value < 210f
-    val pad = if (narrow) 6f else 12f
-    val width = ((size.width.value - 2 * pad - 2) / 7).coerceAtLeast(1f)
-    val available = (size.height.value - 2 * pad - 48).coerceAtLeast(1f)
-    val rows = floor(available / width.coerceIn(23f, 30f)).toInt().coerceIn(1, month.rows)
-    val start = (month.currentRow - rows + 1).coerceAtLeast(0)
-    val height = min(available / rows, width * 1.22f)
-    val font = (min(width,height) * 0.39f).coerceIn(9f,16f).sp
-    val white = ColorProvider(Color.White)
-    val dim = ColorProvider(Color(0xFFB7F9D8))
-    val showCount = size.width.value / context.resources.configuration.fontScale >= 235f
-    Column(
-        GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_hero_bg))
-            .cornerRadius(26.dp).padding(pad.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(GlanceModifier.fillMaxWidth().height(26.dp)
-            .interactive(preview, actionStartActivity(MainActivity.homeIntent(context))),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(month.title, modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(color = white, fontSize = if (narrow) 13.sp else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            if (showCount) Text(month.summary, modifier = GlanceModifier.background(Color(0x24000000)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 3.dp), style = TextStyle(color = dim, fontSize = 12.sp), maxLines = 1)
+    val s = space()
+    val c = Surface
+    val header = s.height >= 115
+    val margin = if (s.w >= 240) 10 else 5
+    val cellWidth = (s.w - margin * 2) / 7f
+    val freeHeight = s.h - (if (header) 66 else 32) * s.scale
+    val rows = (freeHeight / (31f * s.scale.coerceAtMost(1.25f))).toInt().coerceIn(1, month.rows)
+    val start = calendarStart(month.currentRow, rows, month.rows)
+    val cellHeight = (freeHeight / rows).coerceIn(22f, 66f)
+    Column(tile(c.paper).padding(horizontal = margin.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (header) {
+            Row(GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp)
+                .interactive(preview, actionStartActivity(MainActivity.homeIntent(context))),
+                verticalAlignment = Alignment.CenterVertically) {
+                Label(month.title, if (s.width > 198) 18 else 15, c.ink, true)
+                Spacer(GlanceModifier.defaultWeight())
+                if (s.width >= 252) {
+                    Label(month.summary, 11, c.accent, true,
+                        GlanceModifier.background(c.soft).cornerRadius(14.dp).padding(horizontal = 9.dp, vertical = 4.dp))
+                }
+            }
+            Gap(8)
         }
-        Row {
-            for ((i,label) in calendarLabels.withIndex()) {
-                Box(GlanceModifier.size(width.dp,20.dp),contentAlignment = Alignment.Center) {
-                    Text(label, style = TextStyle(color = if (i+1 == today.dayOfWeek.value) white else dim,
-                        fontSize = if (narrow) 9.sp else 11.sp), maxLines = 1)
+        Row(GlanceModifier.fillMaxWidth()) {
+            for ((i, label) in calendarLabels.withIndex()) {
+                Label(label, if (s.width >= 200) 12 else 10, if (i == today.dayOfWeek.value - 1) c.accent else c.muted,
+                    true, GlanceModifier.defaultWeight(), center = true)
+            }
+        }
+        Gap(3)
+        for (row in start until start + rows) {
+            Row(GlanceModifier.fillMaxWidth()) {
+                for (i in 0..6) {
+                    val date = month.date(row * 7 + i)
+                    val block = GlanceModifier.defaultWeight().height(cellHeight.dp)
+                    if (date == null) Spacer(block) else {
+                        DayCell(block, date, today, dayMark(byDay[date.toEpochDay()].orEmpty()), c,
+                            minOf(cellWidth - 3, cellHeight - 3, 43f).toInt(), s.scale, preview)
+                    }
                 }
             }
         }
-        for (row in start until start + rows) {
-            Row {
-                for (i in 0..6) {
-                    val date = month.date(row*7+i)
-                    val current = date == today
-                    val future = date?.isAfter(today) == true
-                    val entries = if (date == null || future) emptyList() else byDay[date.toEpochDay()].orEmpty()
-                    val fill = when {
-                        entries.isNotEmpty() -> DiaryColors.forDay(entries)
-                        future -> Color(0x0FFFFFFF)
-                        current -> Color(0xFF226648)
-                        else -> Color(0x26FFFFFF)
-                    }
-                    val frame = GlanceModifier.size(width.dp,height.dp)
-                    Box(frame, contentAlignment = Alignment.Center) {
-                        if (date != null) {
-                            val gap = if (narrow) 1f else 2f
-                            val tile = GlanceModifier.size((width-2*gap).coerceAtLeast(1f).dp,(height-2*gap).coerceAtLeast(1f).dp)
-                            val clickable = if (future) tile else tile.interactive(preview, actionStartActivity(MainActivity.dayIntent(context,date.toEpochDay())))
-                            Box(if (current) clickable.background(Color.White).cornerRadius(11.dp).padding(2.dp) else clickable) {
-                                Box(GlanceModifier.fillMaxSize().background(fill).cornerRadius(9.dp), contentAlignment = Alignment.Center) {
-                                    val ink = when {
-                                        entries.isNotEmpty() -> ColorProvider(DiaryColors.contentOn(fill))
-                                        future -> ColorProvider(Color(0x99FFFFFF))
-                                        else -> white
-                                    }
-                                    Text(date.dayOfMonth.toString(),style = TextStyle(color = ink, fontSize = font,
-                                        fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center),maxLines = 1)
-                                }
-                            }
+    }
+}
+
+@Composable
+internal fun DayCell(
+    modifier: GlanceModifier, date: LocalDate, today: LocalDate, mark: DayMark,
+    c: Surface, diameter: Int, scale: Float, preview: Boolean, label: String? = null,
+) {
+    val future = date > today
+    val current = date == today
+    val context = LocalContext.current
+    val tone = when {
+        future -> c.paper
+        mark == DayMark.MILD -> ColorProvider(Color(0xFFFFEDB1))
+        mark == DayMark.MEDIUM -> ColorProvider(Color(0xFFFFD3AF))
+        mark == DayMark.STRONG -> ColorProvider(Color(0xFFFFBFBE))
+        mark == DayMark.UNRATED -> ColorProvider(Color(0xFFDFD8F4))
+        current -> c.accent
+        else -> c.paper
+    }
+    val ink = when {
+        future -> c.muted
+        mark != DayMark.EMPTY -> Coal
+        current -> c.paper
+        else -> c.ink
+    }
+    val action = actionStartActivity(MainActivity.dayIntent(context, date.toEpochDay()))
+    val description = (if (current) "Сегодня, " else "") + date.format(shortDate) + ", " + mark.spoken
+    Column(modifier.interactive(preview || future, action, description),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+        if (label != null) {
+            Label(label, if (diameter < 32) 11 else 12, if (current) c.accent else c.muted, true)
+            Gap(3)
+        }
+        val dim = diameter.coerceIn(18, 54)
+        val frame = GlanceModifier.size(dim.dp).cornerRadius((dim / 2f).dp)
+        val ring = current && mark != DayMark.EMPTY
+        Box(if (ring) frame.background(c.accent).padding(2.dp) else frame, contentAlignment = Alignment.Center) {
+            Column(GlanceModifier.fillMaxSize().background(tone).cornerRadius((dim / 2f).dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                val marked = !future && mark != DayMark.EMPTY && dim > 25
+                val font = ((dim - (if (marked) 6 else 2)) / scale * .56f).toInt().coerceIn(9, if (label == null) 15 else 17)
+                Label(date.dayOfMonth.toString(), font, ink, !future && (current || marked))
+                if (marked) {
+                    if (mark == DayMark.UNRATED) {
+                        Box(GlanceModifier.size(8.dp, 2.dp).background(ink).cornerRadius(1.dp)) {}
+                    } else Row {
+                        repeat(mark.dots) { index ->
+                            if (index > 0) Gap(2)
+                            Box(GlanceModifier.size(3.dp).background(ink).cornerRadius(2.dp)) {}
                         }
                     }
                 }

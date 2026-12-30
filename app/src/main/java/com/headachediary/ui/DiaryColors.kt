@@ -7,7 +7,7 @@ import com.headachediary.data.Attack
 import com.headachediary.data.severity
 
 /**
- * Цвета дневника. Общие для приложения и виджетов.
+ * Цвета дневника.
  * Зелёный — цвет интерфейса; сила боли — от жёлтого к красному, чтобы не путаться с зелёным акцентом.
  */
 object DiaryColors {
@@ -17,18 +17,11 @@ object DiaryColors {
     /** Запись без оценки силы (быстрая запись): тоже красная, но темнее — винный оттенок. */
     val Unrated = Color(0xFFB04A62)
 
-    // Пустые клетки виджета-календаря.
+    // Пустые клетки календаря.
     val Empty = Color(0xFFE2EBE5)
     val EmptyDark = Color(0xFF1F3329)
     val TodayLight = Color(0xFFCBEFD9)
     val TodayDark = Color(0xFF15432F)
-    val WidgetLight = Color.White
-    val WidgetDark = Color(0xFF0F1C16)
-
-    /** Кнопка «БОЛИТ ГОЛОВА»: насыщенный зелёный — предлагает заполнить; приглушённый — заполнено. */
-    val ButtonPending = Color(0xFF1E7F55)
-    val ButtonDone = Color(0xFF243A30)
-    val QuickButton = Color(0xFF173126)
 
     // Шкала «хорошо → плохо» для счётчиков (таблетки, дни с болью в месяц).
     val Good = Color(0xFF4FC98A)

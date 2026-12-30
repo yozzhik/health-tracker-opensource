@@ -14,14 +14,14 @@ internal enum class WidgetKind(
     val columns: Int, val rows: Int, val widget: GlanceAppWidget,
     val receiver: Class<out GlanceAppWidgetReceiver>, val isNew: Boolean = false,
 ) {
-    TODAY(R.string.widget_today, R.string.widget_today_desc, Category.RECORD, 2, 1, TodayWidget(), TodayWidgetReceiver::class.java, true),
-    FORTNIGHT(R.string.widget_fortnight, R.string.widget_fortnight_desc, Category.STATS, 4, 2, FortnightWidget(), FortnightWidgetReceiver::class.java, true),
-    LAST(R.string.widget_last, R.string.widget_last_desc, Category.RECORD, 3, 1, LastEntryWidget(), LastEntryWidgetReceiver::class.java, true),
     QUICK(R.string.widget_quick, R.string.widget_quick_desc, Category.RECORD, 4, 2, QuickGbWidget(), QuickGbWidgetReceiver::class.java),
-    PAIN(R.string.widget_pain, R.string.widget_pain_desc, Category.RECORD, 2, 2, PainButtonWidget(), PainButtonWidgetReceiver::class.java),
     WEEK(R.string.widget_week, R.string.widget_week_desc, Category.CALENDAR, 4, 1, WeekWidget(), WeekWidgetReceiver::class.java),
-    CALENDAR(R.string.widget_calendar, R.string.widget_calendar_desc, Category.CALENDAR, 4, 4, CalendarWidget(), CalendarWidgetReceiver::class.java),
+    TODAY(R.string.widget_today, R.string.widget_today_desc, Category.RECORD, 2, 1, TodayWidget(), TodayWidgetReceiver::class.java, true),
+    LAST(R.string.widget_last, R.string.widget_last_desc, Category.RECORD, 3, 1, LastEntryWidget(), LastEntryWidgetReceiver::class.java, true),
+    FORTNIGHT(R.string.widget_fortnight, R.string.widget_fortnight_desc, Category.STATS, 4, 2, FortnightWidget(), FortnightWidgetReceiver::class.java, true),
+    PAIN(R.string.widget_pain, R.string.widget_pain_desc, Category.RECORD, 2, 2, PainButtonWidget(), PainButtonWidgetReceiver::class.java),
     SUMMARY(R.string.widget_summary, R.string.widget_summary_desc, Category.STATS, 3, 2, SummaryWidget(), SummaryWidgetReceiver::class.java),
+    CALENDAR(R.string.widget_calendar, R.string.widget_calendar_desc, Category.CALENDAR, 4, 4, CalendarWidget(), CalendarWidgetReceiver::class.java),
     MONTH(R.string.widget_stats, R.string.widget_stats_desc, Category.STATS, 2, 1, StatsWidget(), StatsWidgetReceiver::class.java),
     MEDS(R.string.widget_meds, R.string.widget_meds_desc, Category.STATS, 1, 1, MedsWidget(), MedsWidgetReceiver::class.java);
 

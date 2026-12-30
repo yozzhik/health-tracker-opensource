@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: Explicit Android version code, at least 1 and greater than all existing OSS release tags
+        description: Android code (new for PUBLISH, current stable for SEND_LATEST)
         required: true
         type: string
       confirmation:
-        description: Type PUBLISH to permit a verified draft to become a public release
+        description: PUBLISH for a new release or SEND_LATEST for Telegram delivery only
         required: true
         type: string
 
@@ -109,44 +109,55 @@ jobs:
   telegram:
     name: Telegram delivery
     needs: publish
-    if: needs.publish.result == 'success' && github.repository == 'yozzhik/health-tracker-opensource' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH'
+    if: >-
+      !cancelled() && github.event.repository.private == false &&
+      github.repository == 'yozzhik/health-tracker-opensource' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.ref_name == github.event.repository.default_branch && vars.HOSTED_RELEASE_READY == 'true' &&
+      ((inputs.confirmation == 'PUBLISH' && needs.publish.result == 'success') ||
+       (inputs.confirmation == 'SEND_LATEST' && needs.publish.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: health-release
     permissions:
       contents: read
     timeout-minutes: 8
     steps:
-      - name: Check channel configuration
-        id: channel
+      - name: Check Telegram configuration
         env:
           HAS_TOKEN: ${{ secrets.TG_BOT_TOKEN != '' }}
           HAS_CHAT: ${{ secrets.TG_UPDATES_CHAT != '' }}
         run: |
-          if [[ "$HAS_TOKEN" == true && "$HAS_CHAT" == true ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Telegram not sent. Configure TG_BOT_TOKEN and TG_UPDATES_CHAT in health-release."
-            echo "Telegram **не отправлен**. Добавьте TG_BOT_TOKEN и TG_UPDATES_CHAT в health-release и повторите только задание Telegram delivery." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$HAS_TOKEN" != true || "$HAS_CHAT" != true ]]; then
+            echo "::error::Telegram not sent. Configure TG_BOT_TOKEN and TG_UPDATES_CHAT in health-release."
+            exit 1
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: steps.channel.outputs.ready == 'true'
         with:
           persist-credentials: false
-      - name: Download the published APK and checksums from the current stable release
-        if: steps.channel.outputs.ready == 'true'
+      - name: Download the published APK, checksums and matching release notes
+        id: stable
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_CODE: ${{ inputs.version_code }}
+          MODE: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,4}$ && "$VERSION_CODE" -le 65534 ]]
+          tag="v0.3.$VERSION_CODE"
           folder="$RUNNER_TEMP/telegram-release"
           mkdir "$folder"
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$folder/latest.json"
-          gh release download "v0.3.$VERSION_CODE" --repo "$GITHUB_REPOSITORY" --dir "$folder" --pattern headache-diary.apk --pattern SHA256SUMS.txt
+          [[ "$(jq -r '.tag_name' "$folder/latest.json")" == "$tag" ]]
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$MODE" == SEND_LATEST || ("$MODE" == PUBLISH && "$sha" == "$GITHUB_SHA") ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/RELEASE_NOTES.md?ref=$sha" -H 'Accept: application/vnd.github.raw+json' > "$folder/RELEASE_NOTES.md"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$folder" --pattern headache-diary.apk --pattern SHA256SUMS.txt
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Verify the release and send one APK with Windows link and notes
-        if: steps.channel.outputs.ready == 'true'
         env:
           VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_SHA: ${{ steps.stable.outputs.sha }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_UPDATES_CHAT: ${{ secrets.TG_UPDATES_CHAT }}
         run: python3 -I .github/scripts/telegram_release.py

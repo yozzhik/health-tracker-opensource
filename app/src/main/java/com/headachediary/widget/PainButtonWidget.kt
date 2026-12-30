@@ -9,9 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -22,10 +20,11 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.Box
+import androidx.glance.layout.size
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import com.headachediary.MainActivity
-import com.headachediary.R
 import com.headachediary.data.HOUR_MS
 import com.headachediary.data.severity
 import com.headachediary.repository
@@ -53,28 +52,28 @@ class PainButtonWidget : GlanceAppWidget() {
 @Composable
 internal fun PainContent(filledAt: Long?, level: String?, preview: Boolean = false) {
     val context = LocalContext.current
-    val size = LocalSize.current
-    val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
-    val roomy = size.height.value / scale >= 88 && size.width.value / scale >= 110
-    val shape = GlanceModifier.fillMaxSize()
-    val bg = if (filledAt == null) shape.background(ImageProvider(R.drawable.widget_hero_bg))
-        else shape.background(DiaryColors.ButtonDone)
+    val s = space()
+    val done = filledAt != null
+    val title = if (done && level != null && s.width >= 123) "$level боль" else "Болит голова"
+    val subtitle = if (filledAt == null) "Открыть анкету" else "Опрос в ${formatTime(filledAt)}"
+    val dark = if (done) Pine else Forest
     Column(
-        bg.cornerRadius(24.dp).padding(3.dp)
-            .interactive(preview, actionStartActivity(MainActivity.questionnaireIntent(context))),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        tile(dark).interactive(preview, actionStartActivity(MainActivity.questionnaireIntent(context)), "$title. $subtitle")
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (roomy) {
-            WidgetLabel(if (filledAt == null) "+" else "✓", 19, darkInk, true,
-                GlanceModifier.background(Color(0xFFB7F9D8)).cornerRadius(18.dp).padding(horizontal = 10.dp, vertical = 3.dp))
-            Spacer(GlanceModifier.height(5.dp))
+        if (s.height >= 92) {
+            val size = if (s.height >= 139) 68 else 42
+            Box(GlanceModifier.size(size.dp).background(Color(0x33FFFFFF)).cornerRadius((size / 2).dp),
+                contentAlignment = Alignment.Center) {
+                RoundIcon(if (done) Glyph.CHECK else Glyph.ADD, size * 3 / 4, Foam, Pine)
+            }
+            Gap(if (s.height >= 139) 12 else 6)
         }
-        WidgetLabel(if (filledAt != null && level != null && roomy) "$level боль" else "Болит голова",
-            if (roomy) 16 else 13, bold = true, lines = 2)
-        if (size.height.value / scale >= 54 && size.width.value / scale >= 106) {
-            WidgetLabel(if (filledAt != null) "Опрос в ${formatTime(filledAt)}" else "Опросник", 11, mintInk)
+        Label(title, if (s.width >= 129 && s.height >= 95) 17 else 14, Snow, true, lines = 2, center = true)
+        if (s.height >= 67 && s.width >= 104) {
+            Gap(3)
+            Label(subtitle, 12, Foam)
         }
-        if (roomy && filledAt != null && size.height.value / scale >= 110) WidgetLabel("Изменить запись", 11, mintInk)
     }
 }

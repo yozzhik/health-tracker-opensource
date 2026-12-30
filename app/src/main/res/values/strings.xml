@@ -1,23 +1,23 @@
 <resources>
     <string name="app_name">Дневник головной боли · OSS</string>
     <string name="widget_calendar">Календарь головной боли</string>
-    <string name="widget_calendar_desc">Текущий месяц, дни с болью и выделенная сегодняшняя дата. Растяните для полного обзора.</string>
+    <string name="widget_calendar_desc">Нажмите на дату, чтобы открыть день. Число точек показывает силу боли. Сегодняшняя дата выделена зелёным.</string>
     <string name="widget_pain">Болит голова</string>
-    <string name="widget_pain_desc">Открывает опросник. Спокойный цвет с галочкой — опросник недавно заполнялся</string>
+    <string name="widget_pain_desc">Открывает опросник. Галочка показывает, что вы недавно его заполняли.</string>
     <string name="widget_quick">Быстрая запись</string>
-    <string name="widget_quick_desc">Выберите силу боли или нажмите «Без оценки». На узком виджете достаточно одного нажатия. Отмена доступна 10 секунд.</string>
+    <string name="widget_quick_desc">Одно нажатие сохраняет запись. Отменить её можно в течение 10 секунд. На узком виджете запись сохраняется без оценки.</string>
     <string name="widget_stats">Статистика месяца</string>
     <string name="widget_week">Неделя</string>
-    <string name="widget_week_desc">Нажмите на дату, чтобы открыть день. Цвет показывает силу боли.</string>
+    <string name="widget_week_desc">Нажмите на дату, чтобы открыть день. От одной до трёх точек показывают силу боли, черта означает запись без оценки.</string>
     <string name="widget_meds">Таблетки за месяц</string>
-    <string name="widget_meds_desc">Дни приёма за этот месяц и порог из настроек. Цвет полоски зависит от числа дней.</string>
+    <string name="widget_meds_desc">Кольцо показывает дни приёма за месяц относительно порога в настройках.</string>
     <string name="widget_summary">Сводка</string>
-    <string name="widget_summary_desc">Дни с болью за неделю и месяц, дни приёма таблеток за месяц и дата последней записи.</string>
-    <string name="widget_stats_desc">Сколько дней в этом месяце болела голова и принимались таблетки</string>
+    <string name="widget_summary_desc">Дни с болью за неделю и месяц, дни с таблетками за месяц и последняя запись.</string>
+    <string name="widget_stats_desc">Дни с болью и дни приёма препаратов с начала месяца.</string>
     <string name="widget_today">Сегодня</string>
-    <string name="widget_today_desc">Откройте записи за сегодня. Если их ещё нет, сразу откроется опросник.</string>
+    <string name="widget_today_desc">Нажмите, чтобы открыть сегодняшний день или заполнить первую запись.</string>
     <string name="widget_last">Последняя запись</string>
-    <string name="widget_last_desc">Дата и время последнего приступа. Растяните по высоте, чтобы увидеть оценку. Нажмите, чтобы открыть день.</string>
+    <string name="widget_last_desc">Откройте день последнего приступа. В круге показана сила боли по шкале записи.</string>
     <string name="widget_fortnight">14 дней</string>
-    <string name="widget_fortnight_desc">Дни с болью за две недели и разница с предыдущими двумя. Сегодня справа. Нажмите для перехода к аналитике.</string>
+    <string name="widget_fortnight_desc">Чем выше столбец, тем сильнее боль. Точка — нет записей, кольцо — без оценки. Сегодня справа.</string>
 </resources>

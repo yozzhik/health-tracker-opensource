@@ -1,0 +1,164 @@
+name: Android build
+
+# Standard hosted checks after publication, never run jobs while private.
+# Verification never publishes or requests signing secrets.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify with no secrets, or prepare a protected signed candidate
+        type: choice
+        options:
+          - verify
+          - signed_candidate
+        default: verify
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-health-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-verify:
+    if: github.event.repository.private == false && (github.event_name != 'workflow_dispatch' || inputs.mode == 'verify')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Set version above legacy maximum
+        shell: bash
+        run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Confirm Android SDK
+        shell: bash
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
+      - name: Tests and disposable APK (no release identity)
+        run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+      - name: Check APK and empty Telegram fields
+        shell: bash
+        run: |
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          config=$(find app/build/generated -name BuildConfig.java -path '*/debug/*' -print -quit)
+          test -n "$config"
+          for name in TG_BOT_TOKEN TG_UPDATES_CHAT TG_FEEDBACK_CHAT; do
+            grep -Eq "String ${name} = \"\";" "$config"
+          done
+
+  windows-verify:
+    if: github.event.repository.private == false && (github.event_name != 'workflow_dispatch' || inputs.mode == 'verify')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile and verify Windows x64 (no publishing)
+        shell: pwsh
+        run: |
+          $code = 71 + [int]$env:GITHUB_RUN_NUMBER
+          dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contained true "-p:Version=0.3.$code" -o portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $check = Start-Process -FilePath .\portable\HeadacheDiary.exe -ArgumentList '--verify preview' -Wait -PassThru
+          if ($check.ExitCode -ne 0 -or !(Test-Path preview/1366.png)) { throw "Windows verification failed" }
+          if (!(Test-Path portable/licenses/Manrope-OFL.txt) -or !(Test-Path portable/licenses/Unbounded-OFL.txt) -or !(Test-Path portable/licenses/FONT-NOTICES.txt)) { throw "Missing font licenses" }
+          Compress-Archive -Path portable/* -DestinationPath HeadacheDiary-Windows-x64.zip
+          if (!(Test-Path HeadacheDiary-Windows-x64.zip)) { throw "Missing Windows ZIP" }
+
+  signed-candidate:
+    # Not enabled until updater/feedback migration is validated and the owner
+    # configures the protected signing environment. No release or Telegram send.
+    if: github.event.repository.private == false && github.event_name == 'workflow_dispatch' && inputs.mode == 'signed_candidate' && github.ref_name == github.event.repository.default_branch && vars.HOSTED_SIGNED_CANDIDATE_READY == 'true'
+    runs-on: ubuntu-latest
+    environment: health-release
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Set version above legacy maximum
+        shell: bash
+        run: echo "VERSION_CODE=$((71 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Confirm Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar" || sdkmanager "platforms;android-35"
+          sdkmanager "build-tools;35.0.0"
+      - name: Build with existing protected release identity
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SIGNING_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            test -n "${!name:-}" || { echo "Missing required signing configuration: $name"; exit 1; }
+          done
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/health-release.keystore"
+          trap 'rm -f -- "$SIGNING_STORE_FILE"' EXIT
+          umask 077
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$SIGNING_STORE_FILE"
+          unset SIGNING_KEYSTORE_BASE64
+          gradle --no-daemon testDebugUnitTest assembleRelease --stacktrace
+      - name: Verify legacy signing identity and monotonic version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${EXPECTED_LEGACY_SIGNER_SHA256,,}"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing protected legacy certificate fingerprint"; exit 1; }
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          baseline="$RUNNER_TEMP/health-baseline"
+          mkdir -p "$baseline"
+          trap 'rm -f -- "$baseline/headache-diary.apk"' EXIT
+          new=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          test "$(printf '%s\n' "$new" | wc -l)" -eq 1
+          test "${new,,}" = "$expected"
+          oldcode=71
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
+          tag=$(printf '%s\n' "$tags" | grep -Ex 'v0\.3\.[0-9]+' | sort -V | tail -1 || true)
+          if [[ -n "$tag" ]]; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern headache-diary.apk --dir "$baseline"
+            old=$("$tools/apksigner" verify --print-certs "$baseline/headache-diary.apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+            test "$old" = "$new"
+            prior=$("$tools/aapt" dump badging "$baseline/headache-diary.apk" | sed -n "s/^package: name='com.headachediary' versionCode='\([0-9]*\)'.*/\1/p")
+            test "$prior" -ge 72
+            oldcode="$prior"
+          fi
+          newcode=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='com.headachediary' versionCode='\([0-9]*\)'.*/\1/p")
+          test "$newcode" -eq "$VERSION_CODE"
+          test "$newcode" -gt "$oldcode"
+          echo "APK package, protected signing identity and version verified; not published."

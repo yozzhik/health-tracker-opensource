@@ -1,0 +1,12 @@
+Bundled fonts (unmodified existing font files):
+
+Manrope: embedded copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope).
+Upstream SIL OFL 1.1: https://github.com/google/fonts/blob/main/ofl/manrope/OFL.txt
+Files: manrope_bold.ttf, manrope_extrabold.ttf, manrope_medium.ttf, manrope_regular.ttf, manrope_semibold.ttf.
+The official OFL file retains its upstream notice; the embedded 2019 copyright is also preserved here.
+
+Unbounded: embedded copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded).
+Upstream SIL OFL 1.1: https://github.com/google/fonts/blob/main/ofl/unbounded/OFL.txt
+Files: unbounded_bold.ttf, unbounded_medium.ttf, unbounded_semibold.ttf.
+
+See Manrope-OFL.txt and Unbounded-OFL.txt for complete upstream license texts. These licenses cover the fonts, not the application source.

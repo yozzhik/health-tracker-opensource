@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Дневник головной боли</string>
+    <string name="widget_calendar">Календарь головной боли</string>
+    <string name="widget_calendar_desc">Текущий месяц, дни с болью и выделенная сегодняшняя дата. Растяните для полного обзора.</string>
+    <string name="widget_pain">БОЛИТ ГОЛОВА</string>
+    <string name="widget_pain_desc">Открывает опросник. Спокойный цвет с галочкой — опросник недавно заполнялся</string>
+    <string name="widget_quick">Быстрая запись</string>
+    <string name="widget_quick_desc">Записывает головную боль за сегодня без опросника</string>
+    <string name="widget_stats">Статистика месяца</string>
+    <string name="widget_week">Неделя</string>
+    <string name="widget_week_desc">Семь квадратов пн–вс: закрашены дни с головной болью, цвет — сила</string>
+    <string name="widget_meds">Таблетки за месяц</string>
+    <string name="widget_meds_desc">Дни с обезболивающим в этом месяце и порог; чем ближе к порогу, тем краснее</string>
+    <string name="widget_summary">Сводка</string>
+    <string name="widget_summary_desc">Дни с болью за эту неделю и месяц, таблетки и сколько дней без боли</string>
+    <string name="widget_stats_desc">Сколько дней в этом месяце болела голова и принимались таблетки</string>
+</resources>

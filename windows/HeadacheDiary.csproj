@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>Дневник головной боли</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="../app/src/main/res/font/manrope_regular.ttf;../app/src/main/res/font/manrope_semibold.ttf;../app/src/main/res/font/unbounded_bold.ttf" Link="Fonts/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../licenses/Manrope-OFL.txt;../licenses/Unbounded-OFL.txt;../licenses/FONT-NOTICES.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

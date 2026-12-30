@@ -9,7 +9,7 @@ internal object ReleasePolicy {
     private val downloadHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 
     fun newerVersion(tag: String, current: Int): Int? =
-        tagPattern.matchEntire(tag)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > current }
+        tagPattern.matchEntire(tag)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > current && it <= 65534 }
 
     fun apkChecksum(sums: String): String {
         val matches = sums.lineSequence().mapNotNull { digestLine.matchEntire(it.trim()) }.toList()

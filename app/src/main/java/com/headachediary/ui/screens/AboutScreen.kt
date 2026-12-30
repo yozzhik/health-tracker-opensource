@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.headachediary.ui.theme.LocalCompactDesign
 import com.headachediary.telegram.CrashReporter
 import com.headachediary.telegram.Feedback
@@ -69,6 +71,9 @@ fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    var canInstall by remember { mutableStateOf(Updater.canInstall(context)) }
+    var installing by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canInstall = Updater.canInstall(context) }
     var update by remember {
         mutableStateOf<UpdateUi>(Updater.available.value?.let { UpdateUi.Available(it) } ?: UpdateUi.Idle)
     }
@@ -186,15 +191,21 @@ fun AboutScreen(onBack: () -> Unit) {
                         ) { Text("Скачать и установить") }
                         is UpdateUi.Ready -> Button(
                             onClick = {
-                                if (Updater.canInstall(context)) {
-                                    runCatching { Updater.install(context, u.file) }.onFailure { update = UpdateUi.Failed(it.message ?: "APK не прошёл проверку") }
-                                } else {
-                                    Updater.openInstallPermissionSettings(context)
+                                if (!installing) scope.launch {
+                                    installing = true
+                                    try {
+                                        if (Updater.canInstall(context)) Updater.install(context, u.file, u.info)
+                                        else Updater.openInstallPermissionSettings(context)
+                                    } catch (e: Exception) {
+                                        update = UpdateUi.Failed(e.message ?: "Не удалось открыть установщик")
+                                    } finally {
+                                        installing = false
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) {
-                            Text(if (Updater.canInstall(context)) "Установить" else "Разрешить установку")
+                            Text(if (canInstall) "Установить" else "Разрешить установку")
                         }
                         UpdateUi.Checking, is UpdateUi.Downloading -> Unit
                         else -> FilledTonalButton(
@@ -202,7 +213,7 @@ fun AboutScreen(onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                         ) { Text("Проверить обновления") }
                     }
-                    if (update is UpdateUi.Ready && !Updater.canInstall(context)) {
+                    if (update is UpdateUi.Ready && !canInstall) {
                         Muted("Android попросит разрешить установку из этого приложения — включите переключатель и вернитесь.")
                     }
                 }

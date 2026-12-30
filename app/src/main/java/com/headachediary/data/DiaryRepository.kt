@@ -1,6 +1,7 @@
 package com.headachediary.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.headachediary.notifications.QuickQuiz
 import com.headachediary.notifications.Reminders
 import com.headachediary.widget.WidgetUpdater
@@ -217,12 +218,12 @@ class DiaryRepository(context: Context) {
         val firstDay = attacks.firstDay()
         val before = if (firstDay != null && firstDay <= beforeTo) {
             val from = maxOf(beforeFrom, firstDay)
-            per30(from, beforeTo, attacks.range(from, beforeTo).map { it.epochDay }.distinct().size)
+            per30(from, beforeTo, attacks.painDays(from, beforeTo))
         } else {
             null
         }
         val during = if (duringDays > 0) {
-            per30(course.startDay, end, attacks.range(course.startDay, end).map { it.epochDay }.distinct().size)
+            per30(course.startDay, end, attacks.painDays(course.startDay, end))
         } else {
             null
         }
@@ -235,23 +236,19 @@ class DiaryRepository(context: Context) {
      */
     suspend fun importMigrebotCsv(text: String): ImportSummary {
         // Разбор файла и поиск дублей — не в главном потоке: импорт вызывается из корутины экрана.
-        val existing = attacks.all().map { it.timeMillis / 60_000 }.toHashSet()
-        val (result, fresh) = withContext(Dispatchers.Default) {
-            val result = CsvImport.importMigrebot(text)
-            val fresh = result.attacks.filter { a ->
-                val minute = a.timeMillis / 60_000
-                minute !in existing && (minute - 1) !in existing && (minute + 1) !in existing
+        val result = withContext(Dispatchers.Default) { CsvImport.importMigrebot(text) }
+        val imported = db.withTransaction {
+            val fresh = CsvImport.freshRows(result.attacks, attacks.recordedMinutes())
+            if (fresh.isNotEmpty()) {
+                attacks.insertAll(fresh)
+                medications.insertAll(fresh.flatMap { a -> a.medications.map { Medication(it.name) } }.distinct())
             }
-            result to fresh
+            fresh.size
         }
-        db.runInTransactionSuspend {
-            attacks.insertAll(fresh)
-            medications.insertAll(fresh.flatMap { a -> a.medications.map { Medication(it.name) } }.distinct())
-        }
-        refreshWidgets()
+        if (imported > 0) refreshWidgets()
         return ImportSummary(
-            imported = fresh.size,
-            duplicates = result.attacks.size - fresh.size,
+            imported = imported,
+            duplicates = result.attacks.size - imported,
             noPainDays = result.noPainRows,
             badRows = result.badRows,
         )
@@ -259,7 +256,10 @@ class DiaryRepository(context: Context) {
 
     /** Полная копия дневника (JSON). */
     suspend fun exportBackup(): String = withContext(Dispatchers.Default) {
-        Backup.toJson(attacks.all(), medications.names(), tests.all(), courses.all(), settings.current())
+        val snapshot = db.withTransaction {
+            Backup.Data(attacks.all(), medications.names(), tests.all(), courses.all())
+        }
+        Backup.toJson(snapshot.attacks, snapshot.medications, snapshot.tests, snapshot.courses, settings.current())
     }
 
     /** Заменяет весь дневник данными из копии. Возвращает количество приступов. */

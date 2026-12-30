@@ -23,6 +23,7 @@ internal static class Verify
 
         string file = Path.Combine(output, "example.json");
         if (File.Exists(file)) throw new IOException("Выберите пустой каталог для проверки.");
+        Task.Run(() => VerifyUpdates.Run(output)).GetAwaiter().GetResult();
         var root = Diary.Empty();
         root["customTriggers"]!.AsArray().Add("Тест");
         root["courses"]!.AsArray().Add(new JsonObject { ["name"] = "Курс", ["startDay"] = 20000 });
@@ -42,6 +43,20 @@ internal static class Verify
         var imported=Diary.Empty();
         if(MainWindow.MergeCsv(imported,csv).added!=1 || MainWindow.MergeCsv(imported,csv).duplicates!=1)
             throw new InvalidDataException("Проверка CSV");
+        imported["attacks"]![0]!["id"] = 900L;
+        File.AppendAllText(csv, "2020-03-15,12:05,да,нет,4\n2020-03-15,12:06,да,нет,4\n2020-03-15,12:08,да,нет,4\n");
+        if (MainWindow.MergeCsv(imported,csv) != (2,2,0) || MainWindow.MergeCsv(imported,csv) != (0,4,0) ||
+            imported["attacks"]![1]!["id"]!.GetValue<long>() != 901 || imported["attacks"]![2]!["id"]!.GetValue<long>() != 902)
+            throw new InvalidDataException("Повторы или ID при импорте CSV");
+        var export = Path.Combine(output,"transfer.json");
+        imported["desktop"] = new JsonObject { ["hours"] = 12 };
+        imported["unknown"] = new JsonArray("тест", null);
+        Diary.Write(export, imported, export:true);
+        var transferred = Diary.Read(export);
+        if (transferred.ContainsKey("desktop") || !imported.ContainsKey("desktop") ||
+            !JsonNode.DeepEquals(imported["attacks"], transferred["attacks"]) ||
+            !JsonNode.DeepEquals(imported["unknown"], transferred["unknown"]))
+            throw new InvalidDataException("Потеря данных при переносе JSON");
         var app = Application.Current;
         app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         MainWindow Open(string path, int width)
@@ -84,6 +99,18 @@ internal static class Verify
             if(width==1080)
             {
                 window.Navigate(1);Shot("record");
+                var search=Descendants<TextBox>(window).First(t=>t.IsVisible);
+                search.Text="НЕСУЩЕСТВУЮЩАЯ СТРОКА";
+                window.UpdateLayout();
+                if (!Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text=="По этим условиям записей нет."))
+                    throw new InvalidDataException("Поиск по журналу");
+                search.Text="пРИмер";
+                window.UpdateLayout();
+                if (!Descendants<TextBlock>(window).Any(t=>t.IsVisible && t.Text.Contains("Пример 1 таб.")))
+                    throw new InvalidDataException("Поиск по препарату");
+                search.Clear();
+                Click("Показать ещё");
+                window.Navigate(0);window.Navigate(1);
                 window.Editor(0);Shot("edit");
                 var fields=Descendants<TextBox>(window).Where(x=>x.IsVisible).ToArray();
                 fields.First(x=>x.Text.StartsWith("Утром")).Text="После пробуждения";

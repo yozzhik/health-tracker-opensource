@@ -24,7 +24,13 @@ internal sealed class Diary
 
     internal static JsonObject Read(string path)
     {
-        var root = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
+        using var input = File.OpenRead(path);
+        // Preserve the previous BOM-based UTF-16 / UTF-32 import fallback.
+        int first = input.ReadByte();
+        input.Position = 0;
+        var root = (first is 0xff or 0xfe or 0
+            ? JsonNode.Parse(File.ReadAllText(path))
+            : JsonNode.Parse(input))?.AsObject();
         if (root?["format"]?.GetValue<string>() != "headache-diary" ||
             (root["version"]?.GetValue<int>() ?? 1) is < 1 or > 2 ||
             root["attacks"] is not JsonArray attacks)
@@ -65,28 +71,55 @@ internal sealed class Diary
         return root;
     }
 
-    internal static void Write(string path, JsonObject root)
+    internal static void Write(string path, JsonObject root, bool export = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            root["exportedAt"] = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-            File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            // Write a snapshot, without cloning the tree or editing the live document.
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = export }))
+            {
+                writer.WriteStartObject();
+                foreach (var (key, value) in root)
+                {
+                    if (key == "exportedAt" || export && key == "desktop") continue;
+                    writer.WritePropertyName(key);
+                    if (value is JsonArray rows)
+                    {
+                        writer.WriteStartArray();
+                        foreach (var row in rows)
+                        {
+                            if (row == null) writer.WriteNullValue();
+                            else row.WriteTo(writer);
+                            if (writer.BytesPending >= 65536) writer.Flush();
+                        }
+                        writer.WriteEndArray();
+                    }
+                    else if (value == null) writer.WriteNullValue();
+                    else value.WriteTo(writer);
+                }
+                writer.WriteNumber("exportedAt", DateTimeOffset.Now.ToUnixTimeMilliseconds());
+                writer.WriteEndObject();
+            }
             File.Move(temp, path, true);
         }
         finally { File.Delete(temp); }
     }
 
+    internal static long LastId(JsonArray entries) =>
+        entries.Select(x => x?["id"]?.GetValue<long>() ?? 0).DefaultIfEmpty().Max();
+
     internal static void Update(JsonObject root, int index, DateTime moment, int score,
-        int scale, string note, string medicines)
+        int scale, string note, string medicines, long? newId = null)
     {
         var entries = root["attacks"]!.AsArray();
         JsonObject item;
         if (index < 0)
         {
-            var id = entries.Select(x => x?["id"]?.GetValue<long>() ?? 0).DefaultIfEmpty().Max();
-            item = new JsonObject { ["id"] = checked(id + 1), ["mode"] = "STANDARD", ["medications"] = new JsonArray() };
+            var id = newId ?? checked(LastId(entries) + 1);
+            item = new JsonObject { ["id"] = id, ["mode"] = "STANDARD", ["medications"] = new JsonArray() };
             entries.Add(item);
         }
         else item = entries[index]!.AsObject();

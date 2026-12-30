@@ -355,7 +355,7 @@ internal sealed partial class MainWindow : Window
         Diary.Write(file,copy);
         data = copy;
         foreach(int key in views.Keys.ToArray())Forget(key);
-        byMonth=null;bandState=null;
+        byMonth=null;journal=null;bandState=null;
         Draw();
     }
 }

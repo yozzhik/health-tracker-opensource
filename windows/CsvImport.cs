@@ -15,12 +15,17 @@ namespace HeadacheDiary;
 
 internal sealed partial class MainWindow
 {
-    void ImportCsv()
+    async Task ImportCsv()
     {
         var picker=new OpenFileDialog{Filter="Migrebot CSV|*.csv"};
         if(picker.ShowDialog(this)!=true)return;
-        var copy=data.DeepClone().AsObject();
-        var result=MergeCsv(copy,picker.FileName);
+        var source=data;
+        var path=picker.FileName;
+        var (copy,result)=await Task.Run(()=>{
+            var snapshot=source.DeepClone().AsObject();
+            return (snapshot,MergeCsv(snapshot,path));
+        });
+        if(!CanFinishImport(source))return;
         var summary=$"Новых записей — {result.added}. Повторов — {result.duplicates}. Пропущено — {result.skipped}.";
         if(result.added==0){message.Text=summary;return;}
         if(MessageBox.Show(this,summary+" Добавить в дневник?","Migrebot",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
@@ -34,6 +39,7 @@ internal sealed partial class MainWindow
         if(!new[]{"дата","головная боль","принятые медикаменты"}.All(header.Contains))
             throw new InvalidDataException("Выберите выгрузку Migrebot с датой, головной болью и медикаментами.");
         var entries=copy["attacks"]!.AsArray();
+        var lastId=Diary.LastId(entries);
         var seen=entries.Select(x=>x!["timeMillis"]!.GetValue<long>()/60000).ToHashSet();
         int added=0,duplicates=0,skipped=0;
         while(!parser.EndOfData)
@@ -64,7 +70,7 @@ internal sealed partial class MainWindow
             foreach(var key in new[]{"начало боли","окончание боли"})
                 if(Get(key)!="")notes.Add(key+" "+Get(key));
             if(Get("комментарии") is not ("" or "." or "автоматическая запись"))notes.Add(Get("комментарии"));
-            Diary.Update(copy,-1,date,Math.Clamp(score,0,10),10,string.Join(". ",notes),string.Join("; ",drugs));
+            Diary.Update(copy,-1,date,Math.Clamp(score,0,10),10,string.Join(". ",notes),string.Join("; ",drugs),checked(++lastId));
             var item=entries.Last()!;
             item["mode"]="EXTENDED";
             item["quick"]=score==0 && Get("принятые медикаменты")=="";

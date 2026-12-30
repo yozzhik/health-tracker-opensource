@@ -28,7 +28,11 @@ Debug APK подписан локальной debug-подписью и не п�
 dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contained true -o portable
 ```
 
-Синтетическая проверка Windows: `HeadacheDiary.exe --verify preview` из отдельного каталога. Не используйте реальный файл дневника для тестов.
+Синтетическая проверка Windows: `HeadacheDiary.OpenSource.exe --verify preview` из отдельного каталога. Не используйте реальный файл дневника для тестов.
+
+## Windows: отдельная установка и профиль
+
+Распаковывайте `HeadacheDiary-OpenSource-Windows-x64.zip` в новую папку. Исполняемый файл — `HeadacheDiary.OpenSource.exe`; профиль — `%LOCALAPPDATA%/HeadacheDiaryOpenSource/diary.json`, отдельный от прежнего `HeadacheDiary`. Программа не открывает, не изменяет и не мигрирует старый файл автоматически. Для ручного переноса сначала экспортируйте резервную копию из прежней версии и импортируйте её в новую.
 
 ## Обновление существующих установок
 
@@ -41,3 +45,17 @@ dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contain
 Шрифты Manrope и Unbounded распространяются по SIL Open Font License 1.1. Полные исходные тексты лицензий и уведомления: [licenses](licenses/). В Android APK и Windows-выгрузку включаются полные уведомления OFL, GPL-3.0, Apache-2.0, уведомления приложения и адрес соответствующего исходного кода. Windows self-contained publish также копирует лицензии и notices фактически разрешённых runtime-пакетов .NET. Лицензия шрифтов не является лицензией всего приложения. Внешние зависимости и системные компоненты сохраняют исходные лицензии; см. [уведомления](NOTICE.md).
 
 Подробнее об исключениях и готовности к публикации: [NOTICE.md](NOTICE.md).
+
+## Защищённый выпуск
+
+Обычные публичные push/PR проверки собирают Android debug APK и Windows x64 локально на стандартных GitHub-hosted runners, проверяют тесты/уведомления, ничего не загружают в Releases или Actions artifacts и не используют release key.
+
+Выпуск — отдельный manual workflow **Protected release** (`.github/workflows/release.yml`). По умолчанию он не допущен к публикации:
+
+1. Владелец отдельно подтверждает сохранение прежней signing identity именно в этом репозитории и настраивает защищённое окружение `health-release`: только `main`, проверка/подтверждение доверенным владельцем, необходимые signing secrets и ожидаемый отпечаток прежнего сертификата. Не хранить ключ в Git или обычных repo secrets. Не использовать неизвестную или новую подпись.
+2. Установить явное opt-in `HOSTED_RELEASE_READY=true` только после проверки окружения, ключа и разрешения на выпуск; без него job пропускается.
+3. Выбрать вручную номер сборки больше 71 и всех существующих release/tag номеров (для первого выпуска минимум 72, максимум 65534 из-за формата Windows assembly version), задать `version_code` и точное подтверждение `PUBLISH` при dispatch на `main`. Подтвердить protected environment при запуске.
+4. Один Windows hosted runner собирает оба приложения, проверяет синтетическую Windows установку/изоляцию, Android package/version/прежний сертификат, уведомления GPL/Apache/OFL/runtime и точную ссылку на исходный коммит. Два файла (`headache-diary.apk`, `HeadacheDiary-OpenSource-Windows-x64.zip`) и `SHA256SUMS.txt` сначала публикуются только в draft Releases, повторно скачиваются и сравниваются по SHA-256; лишь затем draft становится публичным. Actions artifacts не используются.
+5. Если upload или проверка завершились ошибкой, draft остаётся непубличным для ручной проверки; workflow не удаляет и не перезаписывает существующие релизы. После выпуска снять opt-in при необходимости, подтвердить фактическую совместимость ручного Android обновления с резервной копией.
+
+Ни стандартный CI, ни signed-candidate сами ничего не публикуют. Новый выпуск не меняет прежний Telegram-канал или закрытый репозиторий.

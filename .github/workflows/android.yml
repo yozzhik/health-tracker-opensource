@@ -31,14 +31,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.11.1'
           cache-disabled: true
@@ -69,19 +69,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
+      - name: Test release guards and checksum format (no publishing)
+        shell: pwsh
+        run: ./.github/scripts/test-release-tools.ps1
       - name: Compile and verify Windows x64 (no publishing)
         shell: pwsh
         run: |
           $code = 71 + [int]$env:GITHUB_RUN_NUMBER
           dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contained true "-p:Version=0.3.$code" -o portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $check = Start-Process -FilePath .\portable\HeadacheDiary.exe -ArgumentList '--verify preview' -Wait -PassThru
+          $check = Start-Process -FilePath .\portable\HeadacheDiary.OpenSource.exe -ArgumentList '--verify preview' -Wait -PassThru
           if ($check.ExitCode -ne 0 -or !(Test-Path preview/1366.png)) { throw "Windows verification failed" }
           if (!(Test-Path portable/licenses/Manrope-OFL.txt) -or !(Test-Path portable/licenses/Unbounded-OFL.txt) -or !(Test-Path portable/licenses/FONT-NOTICES.txt)) { throw "Missing font licenses" }
           foreach ($name in @("GPL-3.0.txt","APP-NOTICE.md","SOURCE-URL.txt","Apache-2.0.txt")) {
@@ -89,8 +92,10 @@ jobs:
           }
           if (@(Get-ChildItem portable/licenses/runtime -Filter '*-LICENSE.txt').Count -lt 2 -or
               @(Get-ChildItem portable/licenses/runtime -Filter '*-THIRD-PARTY-NOTICES.txt').Count -lt 1) { throw "Missing runtime notices" }
-          Compress-Archive -Path portable/* -DestinationPath HeadacheDiary-Windows-x64.zip
-          if (!(Test-Path HeadacheDiary-Windows-x64.zip)) { throw "Missing Windows ZIP" }
+          Compress-Archive -Path portable/* -DestinationPath HeadacheDiary-OpenSource-Windows-x64.zip
+          if (!(Test-Path HeadacheDiary-OpenSource-Windows-x64.zip)) { throw "Missing Windows ZIP" }
+          . ./.github/scripts/release-tools.ps1
+          Assert-HealthWindowsZip (Join-Path $PWD 'HeadacheDiary-OpenSource-Windows-x64.zip')
 
   signed-candidate:
     # Not enabled until updater/feedback migration is validated and the owner
@@ -100,14 +105,14 @@ jobs:
     environment: health-release
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.11.1'
           cache-disabled: true

@@ -1,0 +1,107 @@
+name: Protected release
+
+# Never publishes on a push or pull request. The owner must configure the
+# protected health-release environment and explicitly opt in before dispatch.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Explicit Android version code, greater than 71 and all existing release tags
+        required: true
+        type: string
+      confirmation:
+        description: Type PUBLISH to permit a verified draft to become a public release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: health-tracker-protected-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.repository.private == false && github.repository == 'yozzhik/health-tracker-opensource' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_name == github.event.repository.default_branch && inputs.confirmation == 'PUBLISH' && vars.HOSTED_RELEASE_READY == 'true'
+    runs-on: windows-latest
+    environment: health-release
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      HOSTED_RELEASE_READY: ${{ vars.HOSTED_RELEASE_READY }}
+      RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+      REQUESTED_VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test release guards and checksum format
+        shell: pwsh
+        run: ./.github/scripts/test-release-tools.ps1
+      - name: Confirm trusted source and unused version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./.github/scripts/prepare-release.ps1 -VersionCode $env:REQUESTED_VERSION_CODE -Confirmation $env:RELEASE_CONFIRMATION
+      - name: Confirm Android SDK on Windows
+        shell: pwsh
+        run: ./.github/scripts/ensure-android-sdk.ps1
+      - name: Build and verify isolated Windows package
+        shell: pwsh
+        run: |
+          $portable = Join-Path $env:RELEASE_DIR 'portable'
+          $preview = Join-Path $env:RELEASE_DIR 'synthetic-preview'
+          dotnet publish windows/HeadacheDiary.csproj -c Release -r win-x64 --self-contained true "-p:Version=0.3.$env:VERSION_CODE" -o $portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $check = Start-Process -FilePath (Join-Path $portable 'HeadacheDiary.OpenSource.exe') -ArgumentList @('--verify', ('"' + $preview + '"')) -Wait -PassThru
+          if ($check.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $preview '1366.png'))) { throw 'Windows synthetic verification failed.' }
+          $zip = Join-Path $env:RELEASE_DIR 'HeadacheDiary-OpenSource-Windows-x64.zip'
+          Compress-Archive -Path "$portable/*" -DestinationPath $zip
+          . ./.github/scripts/release-tools.ps1
+          Assert-HealthWindowsZip $zip
+      - name: Build signed Android APK with protected existing identity
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          foreach ($name in @('SIGNING_KEYSTORE_BASE64','SIGNING_STORE_PASSWORD','SIGNING_KEY_ALIAS','SIGNING_KEY_PASSWORD')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { throw "Missing protected signing configuration: $name" }
+          }
+          $env:SIGNING_STORE_FILE = Join-Path $env:RUNNER_TEMP "health-release-$env:GITHUB_RUN_ID.keystore"
+          if (Test-Path -LiteralPath $env:SIGNING_STORE_FILE) { throw 'Refusing signing file overwrite.' }
+          try {
+            [IO.File]::WriteAllBytes($env:SIGNING_STORE_FILE, [Convert]::FromBase64String($env:SIGNING_KEYSTORE_BASE64))
+            Remove-Item Env:SIGNING_KEYSTORE_BASE64
+            gradle --no-daemon testDebugUnitTest assembleRelease --stacktrace
+            if ($LASTEXITCODE) { throw 'Android release build failed.' }
+            Copy-Item -LiteralPath app/build/outputs/apk/release/app-release.apk -Destination (Join-Path $env:RELEASE_DIR 'headache-diary.apk')
+          } finally {
+            if (Test-Path -LiteralPath $env:SIGNING_STORE_FILE) { Remove-Item -LiteralPath $env:SIGNING_STORE_FILE }
+          }
+      - name: Verify package and legacy signer
+        env:
+          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+        shell: pwsh
+        run: ./.github/scripts/verify-release-apk.ps1 -ApkPath (Join-Path $env:RELEASE_DIR 'headache-diary.apk') -VersionCode $env:VERSION_CODE
+      - name: Create draft, verify downloads, and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_LEGACY_SIGNER_SHA256: ${{ secrets.EXPECTED_LEGACY_SIGNER_SHA256 }}
+        shell: pwsh
+        run: ./.github/scripts/publish-release.ps1 -Confirmation $env:RELEASE_CONFIRMATION

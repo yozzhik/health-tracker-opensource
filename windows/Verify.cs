@@ -14,6 +14,13 @@ internal static class Verify
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
+        // Pure path/identity regression: never access the actual Windows profile.
+        var syntheticProfile = Path.Combine(output, "profile-check");
+        if (ProfileIdentity.DiaryPath(syntheticProfile) != Path.Combine(syntheticProfile, "HeadacheDiaryOpenSource", "diary.json") ||
+            ProfileIdentity.DiaryPath(syntheticProfile) == Path.Combine(syntheticProfile, "HeadacheDiary", "diary.json") ||
+            ProfileIdentity.MutexName == @"Local\HeadacheDiaryWindows")
+            throw new InvalidDataException("Open Source profile is not isolated");
+
         string file = Path.Combine(output, "example.json");
         if (File.Exists(file)) throw new IOException("Выберите пустой каталог для проверки.");
         var root = Diary.Empty();

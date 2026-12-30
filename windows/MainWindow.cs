@@ -82,10 +82,9 @@ internal sealed partial class MainWindow : Window
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
         var app = new Application();
         if (args is ["--verify", var output]) { Verify.Run(output); return; }
-        using var mutex = new Mutex(true, @"Local\HeadacheDiaryWindows", out var owner);
+        using var mutex = new Mutex(true, ProfileIdentity.MutexName, out var owner);
         if (!owner) { MessageBox.Show("Дневник уже открыт."); return; }
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HeadacheDiary", "diary.json");
+        var path = ProfileIdentity.DiaryPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         try { app.Run(new MainWindow(path)); }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Дневник головной боли"); }
     }

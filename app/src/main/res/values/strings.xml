@@ -3,7 +3,7 @@
     <string name="widget_calendar">Календарь головной боли</string>
     <string name="widget_calendar_desc">Нажмите на дату, чтобы открыть день. Число точек показывает силу боли. Сегодняшняя дата выделена зелёным.</string>
     <string name="widget_pain">Болит голова</string>
-    <string name="widget_pain_desc">Открывает опросник. Галочка показывает, что вы недавно его заполняли.</string>
+    <string name="widget_pain_desc">Открывает запись приступа. Галочка показывает, что вы недавно заполняли дневник.</string>
     <string name="widget_quick">Быстрая запись</string>
     <string name="widget_quick_desc">Одно нажатие сохраняет запись. Отменить её можно в течение 10 секунд. На узком виджете запись сохраняется без оценки.</string>
     <string name="widget_stats">Статистика месяца</string>

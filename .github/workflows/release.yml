@@ -105,3 +105,48 @@ jobs:
           EXPECTED_OSS_SIGNER_SHA256: ${{ secrets.EXPECTED_OSS_SIGNER_SHA256 }}
         shell: pwsh
         run: ./.github/scripts/publish-release.ps1 -Confirmation $env:RELEASE_CONFIRMATION
+
+  telegram:
+    name: Telegram delivery
+    needs: publish
+    if: needs.publish.result == 'success' && github.repository == 'yozzhik/health-tracker-opensource' && github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH'
+    runs-on: ubuntu-latest
+    environment: health-release
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    steps:
+      - name: Check channel configuration
+        id: channel
+        env:
+          HAS_TOKEN: ${{ secrets.TG_BOT_TOKEN != '' }}
+          HAS_CHAT: ${{ secrets.TG_UPDATES_CHAT != '' }}
+        run: |
+          if [[ "$HAS_TOKEN" == true && "$HAS_CHAT" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Telegram not sent. Configure TG_BOT_TOKEN and TG_UPDATES_CHAT in health-release."
+            echo "Telegram **не отправлен**. Добавьте TG_BOT_TOKEN и TG_UPDATES_CHAT в health-release и повторите только задание Telegram delivery." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.channel.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - name: Download the published APK and checksums from the current stable release
+        if: steps.channel.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/telegram-release"
+          mkdir "$folder"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$folder/latest.json"
+          gh release download "v0.3.$VERSION_CODE" --repo "$GITHUB_REPOSITORY" --dir "$folder" --pattern headache-diary.apk --pattern SHA256SUMS.txt
+      - name: Verify the release and send one APK with Windows link and notes
+        if: steps.channel.outputs.ready == 'true'
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_UPDATES_CHAT: ${{ secrets.TG_UPDATES_CHAT }}
+        run: python3 -I .github/scripts/telegram_release.py

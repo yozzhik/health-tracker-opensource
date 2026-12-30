@@ -106,15 +106,27 @@ class DiaryRepository(context: Context) {
     }
 
     suspend fun save(attack: Attack): Long {
-        val id = if (attack.id == 0L) {
-            attacks.insert(attack)
-        } else {
-            attacks.update(attack)
-            attack.id
-        }
-        medications.insertAll(attack.medications.map { Medication(it.name) })
-
         val s = settings.current()
+        val id = db.withTransaction {
+            val saved = if (attack.id == 0L) attacks.insert(attack) else {
+                check(attacks.update(attack) == 1) { "Entry no longer exists" }
+                attack.id
+            }
+            medications.insertAll(attack.medications.map { Medication(it.name) })
+            saved
+        }
+        // После фиксации записи сбой уведомления не должен приводить к повторной вставке.
+        try {
+            afterSave(attack, id, s)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            android.util.Log.w("Diary", "Entry saved, could not refresh reminders or widgets")
+        }
+        return id
+    }
+
+    private suspend fun afterSave(attack: Attack, id: Long, s: AppSettings) {
         if (attack.medications.isNotEmpty() && attack.relief == null && s.reliefAsk != ReliefAsk.QUESTIONNAIRE) {
             Reminders.scheduleRelief(app, id, attack.timeMillis, s.reliefDelayHours)
         } else {
@@ -122,7 +134,6 @@ class DiaryRepository(context: Context) {
         }
         if (attack.medications.isNotEmpty()) checkMedLimit()
         refreshWidgets()
-        return id
     }
 
     /**

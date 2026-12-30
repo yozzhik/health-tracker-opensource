@@ -181,6 +181,15 @@ internal sealed partial class MainWindow
             }
         }
         Paint();Add(center,row,15);
+        var answers=new Dictionary<string,HashSet<string>>();
+        var details=Section(side,"Где болит");
+        foreach(var key in new[]{"locations","painTypes","symptoms"})
+        {
+            if(key!="locations")Add(details,Label(Questions[key],15,Ink,true),6);
+            var chosen=new HashSet<string>();
+            answers[key]=chosen;
+            Add(details,Choices(Options[key],chosen),8);
+        }
         var drug=Field("");var quantity=Label("0",17,Ink,true);
         quantity.Width=32;quantity.TextAlignment=TextAlignment.Center;
         var error=Label("",13,"#FFBC8D");
@@ -188,6 +197,15 @@ internal sealed partial class MainWindow
         void Change(int step){amount=Math.Clamp(amount+step,0,999);quantity.Text=amount.ToString();}
         Add(center,Label("Название лекарства и количество таблеток",14,Muted),6);
         Add(center,Line(drug,Row(ActionButton("−",()=>Change(-1)),quantity,ActionButton("+",()=>Change(1)))),15);
+        var recent=Values(data["medications"]).Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct().TakeLast(4);
+        var suggestions=new WrapPanel();
+        foreach(var name in recent)
+        {
+            var button=ActionButton(name,()=>drug.Text=drug.Text==name?"":name);
+            button.Margin=new Thickness(0,0,6,6);
+            suggestions.Children.Add(button);
+        }
+        if(suggestions.Children.Count>0)Add(center,suggestions,6);
         Add(center,Label("Заметка",14,Muted),5);
         Add(center,note,12);
         Add(center,ActionButton("Сохранить приступ",()=>{
@@ -198,6 +216,7 @@ internal sealed partial class MainWindow
             Diary.Update(copy,-1,selected.Add(DateTime.Now.TimeOfDay),score,Scale,note.Text.Trim(),name);
             var item=copy["attacks"]!.AsArray().Last()!;
             if(amount>0)item["medications"]![0]!["amount"]=$"{amount} табл.";
+            foreach(var (key,chosen) in answers)item[key]=Strings(chosen);
             item["quick"]=true;
             homeTab=0;Commit(copy);
         },Mint,"#103426"),6);

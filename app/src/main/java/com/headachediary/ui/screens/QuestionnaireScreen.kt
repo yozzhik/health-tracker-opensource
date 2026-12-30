@@ -1,621 +1,313 @@
 package com.headachediary.ui.screens
 
-import android.app.TimePickerDialog
-import com.headachediary.ui.theme.LocalCompactDesign
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.headachediary.data.AnswerOptions
-import com.headachediary.data.AppSettings
-import com.headachediary.data.Attack
-import com.headachediary.data.MedIntake
-import com.headachediary.data.MedicationOptions
-import com.headachediary.data.Drafts
-import com.headachediary.data.Question
-import com.headachediary.data.QuestionnaireDraft
-import com.headachediary.data.QuestionnaireMode
-import com.headachediary.data.Relief
-import com.headachediary.data.ReliefAsk
+import com.headachediary.data.*
 import com.headachediary.repository
-import com.headachediary.ui.Routes
+import com.headachediary.ui.*
 import com.headachediary.ui.components.IntensityScale
-import com.headachediary.ui.formatFullDate
-import com.headachediary.ui.formatTime
-import com.headachediary.ui.millisToLocalTime
-import com.headachediary.ui.toLocalDate
-import com.headachediary.ui.toMillis
+import com.headachediary.ui.components.Panel
+import com.headachediary.ui.components.ScreenHeader
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 
-private class QuestionnaireData(
+private class EntryData(
     val settings: AppSettings,
     val existing: Attack?,
-    val medications: MedicationOptions,
-    val draft: QuestionnaireDraft?,
+    val recent: Attack?,
+    val medicines: MedicationOptions,
+    val initial: QuestionnaireDraft,
+    val restored: QuestionnaireDraft?,
+    val draftKey: String,
 )
 
 @Composable
 fun QuestionnaireScreen(dayArg: Long, attackIdArg: Long, onClose: () -> Unit) {
-    val repo = LocalContext.current.repository
-    val scope = rememberCoroutineScope()
-    var data by remember { mutableStateOf<QuestionnaireData?>(null) }
-
     val context = LocalContext.current
-    val draftKey = Drafts.key(dayArg, attackIdArg)
-    LaunchedEffect(dayArg, attackIdArg) {
-        data = QuestionnaireData(
-            settings = repo.settings.current(),
-            existing = if (attackIdArg != Routes.NO_ID) repo.getAttack(attackIdArg) else null,
-            medications = repo.medicationOptions(),
-            draft = Drafts.load(context, draftKey),
-        )
-    }
-
-    val loaded = data
-    if (loaded == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    val repo = context.repository
+    val tab = LocalInTab.current
+    val day = rememberSaveable(dayArg) { if (dayArg == Routes.NO_ID) LocalDate.now().toEpochDay() else dayArg }
+    var target by rememberSaveable(attackIdArg) { mutableLongStateOf(attackIdArg) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var saved by remember { mutableStateOf<Attack?>(null) }
+    val data by produceState<EntryData?>(null, target, refresh) {
+        value = null
+        val id = target
+        val settings = repo.settings.current()
+        val entry = if (id == Routes.NO_ID) null else repo.getAttack(id)
+        if (id != Routes.NO_ID && entry == null) {
+            if (tab) target = Routes.NO_ID else onClose()
+            return@produceState
         }
+        val stamp = entry?.let { millisToLocalTime(it.timeMillis) } ?: LocalTime.now()
+        val draftKey = Drafts.key(day, id)
+        val initial = QuestionnaireDraft(
+            mode = entry?.mode ?: settings.defaultMode,
+            medsAnswered = entry != null && !entry.quick,
+            medications = entry?.medications.orEmpty(), relief = entry?.relief,
+            intensity = entry?.intensity, note = entry?.note.orEmpty(), duration = entry?.duration,
+            minuteOfDay = stamp.hour * 60 + stamp.minute, day = entry?.epochDay ?: day,
+            locations = entry?.locations.orEmpty(), painTypes = entry?.painTypes.orEmpty(),
+            symptoms = entry?.symptoms.orEmpty(), triggers = entry?.triggers.orEmpty(),
+        )
+        value = EntryData(settings, entry, if (tab && entry == null) saved ?: repo.recentAttack() else null,
+            withContext(Dispatchers.Default) { repo.medicationOptions() },
+            initial, Drafts.load(context, draftKey), draftKey)
+    }
+    val loaded = data
+    if (loaded == null || (loaded.existing?.id ?: Routes.NO_ID) != target) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-
-    // key: после «Начать заново» форма пересоздаётся без черновика.
-    androidx.compose.runtime.key(loaded) {
-        QuestionnaireForm(
-            data = loaded,
-            dayArg = dayArg,
-            draftKey = draftKey,
-            onBack = onClose,
-            onDiscardDraft = {
-                Drafts.clear(context, draftKey)
-                data = QuestionnaireData(loaded.settings, loaded.existing, loaded.medications, null)
-            },
-            onSave = { attack ->
-                scope.launch {
-                    repo.save(attack)
-                    Drafts.clear(context, draftKey)
-                    onClose()
+    key(loaded) {
+        EntryForm(
+            loaded, saved != null,
+            onEdit = { saved = null; target = it },
+            onBack = { if (tab) target = Routes.NO_ID else onClose() },
+            onSaved = { entry ->
+                if (!tab) onClose() else {
+                    saved = entry
+                    target = Routes.NO_ID
+                    refresh++
                 }
             },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuestionnaireForm(
-    data: QuestionnaireData,
-    dayArg: Long,
-    draftKey: String,
-    onBack: () -> Unit,
-    onDiscardDraft: () -> Unit,
-    onSave: (Attack) -> Unit,
+private fun EntryForm(
+    data: EntryData, justSaved: Boolean, onEdit: (Long) -> Unit, onBack: () -> Unit, onSaved: (Attack) -> Unit,
 ) {
     val context = LocalContext.current
     val repo = context.repository
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val tab = LocalInTab.current
     val existing = data.existing
     val settings = data.settings
-    val scaleMax = existing?.scaleMax ?: settings.scaleMax
-    val date: LocalDate = existing?.epochDay?.toLocalDate()
-        ?: if (dayArg != Routes.NO_ID) dayArg.toLocalDate() else LocalDate.now()
-    val initialTime = existing?.let { millisToLocalTime(it.timeMillis) } ?: LocalTime.now()
-    val wasFilled = existing != null && !existing.quick
+    val scale = existing?.scaleMax ?: settings.scaleMax
+    var d by remember { mutableStateOf(data.restored ?: data.initial) }
+    var restored by remember { mutableStateOf(data.restored != null) }
+    var saving by remember { mutableStateOf(false) }
+    var committed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var invalidTime by remember { mutableStateOf(false) }
+    var blockSecondTap by remember { mutableStateOf(justSaved) }
+    var timeChanged by remember { mutableStateOf(false) }
+    var reset by remember { mutableIntStateOf(0) }
+    val date = LocalDate.ofEpochDay(d.day ?: data.initial.day!!)
+    val questions = settings.questions(d.mode)
+    val expanded = d.mode == QuestionnaireMode.EXTENDED
+    val editingInTab = tab && existing != null
+    if (editingInTab || saving) BackHandler { if (!saving) onBack() }
+    LaunchedEffect(Unit) { if (justSaved) { delay(650); blockSecondTap = false } }
 
-    // Исходные ответы: из сохранённой записи (или пустые). Черновик, если есть, — поверх них.
-    val initial = remember {
-        QuestionnaireDraft(
-            mode = existing?.mode ?: settings.defaultMode,
-            medsAnswered = wasFilled,
-            medications = existing?.medications.orEmpty(),
-            relief = existing?.relief,
-            intensity = existing?.intensity,
-            note = existing?.note.orEmpty(),
-            duration = existing?.duration,
-            minuteOfDay = initialTime.hour * 60 + initialTime.minute,
-            locations = existing?.locations.orEmpty(),
-            painTypes = existing?.painTypes.orEmpty(),
-            symptoms = existing?.symptoms.orEmpty(),
-            triggers = existing?.triggers.orEmpty(),
-        )
+    fun persistDraft() {
+        if (committed || d == data.initial) Drafts.clear(context, data.draftKey)
+        else Drafts.save(context, data.draftKey, d)
     }
-    val start = data.draft ?: initial
+    LaunchedEffect(Unit) { snapshotFlow { d }.collectLatest { delay(350); persistDraft() } }
+    DisposableEffect(Unit) { onDispose { persistDraft() } }
 
-    var mode by rememberSaveable { mutableStateOf(start.mode) }
-    var medsAnswered by rememberSaveable { mutableStateOf(start.medsAnswered) }
-    val meds = remember { start.medications.toMutableStateList() }
-    var relief by rememberSaveable { mutableStateOf(start.relief) }
-    var intensity by rememberSaveable { mutableStateOf(start.intensity) }
-    var note by rememberSaveable { mutableStateOf(start.note) }
-    var duration by rememberSaveable { mutableStateOf(start.duration) }
-    var minuteOfDay by rememberSaveable { mutableIntStateOf(start.minuteOfDay) }
-    val locations = remember { start.locations.toMutableStateList() }
-    val painTypes = remember { start.painTypes.toMutableStateList() }
-    val symptoms = remember { start.symptoms.toMutableStateList() }
-    val triggers = remember { start.triggers.toMutableStateList() }
-
-    // Автосохранение черновика: если ответы отличаются от исходных — сохраняем, иначе удаляем.
-    LaunchedEffect(Unit) {
-        snapshotFlow {
-            QuestionnaireDraft(
-                mode, medsAnswered, meds.toList(), relief, intensity, note, duration, minuteOfDay,
-                locations.toList(), painTypes.toList(), symptoms.toList(), triggers.toList(),
-            )
-        }.collectLatest { current ->
-            delay(400)
-            if (current == initial) Drafts.clear(context, draftKey) else Drafts.save(context, draftKey, current)
+    fun save() {
+        if (saving || committed || invalidTime || blockSecondTap) return
+        val time = LocalTime.ofSecondOfDay(d.minuteOfDay * 60L)
+        val stamp = when {
+            existing != null && date.toEpochDay() == existing.epochDay &&
+                d.minuteOfDay == data.initial.minuteOfDay -> existing.timeMillis
+            existing == null && !restored && !timeChanged && date == LocalDate.now() -> System.currentTimeMillis()
+            else -> toMillis(date, time)
         }
-    }
-    var showMedicationDialog by remember { mutableStateOf(false) }
-    var showTriggerDialog by remember { mutableStateOf(false) }
-    var triggerOptions by remember { mutableStateOf(settings.triggerOptions) }
-    var knownMedications by remember { mutableStateOf(data.medications.all) }
-
-    val questions = settings.questions(mode)
-    val time = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
-    val quickMedications = (
-        listOfNotNull(data.medications.mostFrequent, data.medications.previous) + meds.map { it.name }
-        ).distinct()
-    val showRelief = Question.RELIEF in questions && meds.isNotEmpty() &&
-        (settings.reliefAsk != ReliefAsk.NOTIFICATION || wasFilled)
-    val compact = LocalCompactDesign.current
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    val steps = Question.entries.filter { it in questions && (it != Question.RELIEF || showRelief) }
-    val currentStep = step.coerceIn(0, steps.size)
-    val canSave = (Question.INTENSITY !in questions || intensity != null) &&
-        (Question.MEDICATION !in questions || medsAnswered)
-
-    fun toggleMedication(name: String) {
-        medsAnswered = true
-        val index = meds.indexOfFirst { it.name == name }
-        if (index >= 0) {
-            meds.removeAt(index)
-        } else {
-            meds.add(MedIntake(name, data.medications.lastAmounts[name]))
+        if (stamp > System.currentTimeMillis()) {
+            error = "Выберите время не позже текущего"
+            return
+        }
+        focus.clearFocus()
+        saving = true
+        error = null
+        val form = d
+        scope.launch {
+            try {
+                val custom = if (form.newTrigger.isBlank()) "" else repo.settings.addCustomTrigger(form.newTrigger)
+                val entry = form.copy(triggers = (form.triggers + listOfNotNull(custom.takeIf { it.isNotBlank() })).distinct())
+                    .toAttack(date.toEpochDay(), stamp, scale, existing)
+                val id = withContext(kotlinx.coroutines.NonCancellable) {
+                    val savedId = repo.save(entry)
+                    committed = true
+                    Drafts.clear(context, data.draftKey)
+                    savedId
+                }
+                onSaved(entry.copy(id = id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                saving = false
+                error = "Не удалось сохранить. Ответы остались в форме."
+            }
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Головная боль")
-                        Text(formatFullDate(date), style = MaterialTheme.typography.bodySmall)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().then(if (tab) Modifier else Modifier.navigationBarsPadding())) {
+        val back = !tab || editingInTab
+        val scroll = rememberScrollState()
+        val more = remember { BringIntoViewRequester() }
+        var reveal by remember { mutableStateOf(false) }
+        LaunchedEffect(reveal) {
+            if (reveal) {
+                withFrameNanos { }
+                more.bringIntoView(Rect(0f, 0f, 1f, scroll.viewportSize * 0.94f))
+                reveal = false
+            }
+        }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ScreenHeader(
+                title = if (existing == null) "Запись" else "Изменить",
+                leading = if (back) ({
+                    IconButton(onClick = onBack, enabled = !saving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                     }
-                },
-            )
-        },
-        bottomBar = {
-            Column(
-                Modifier
-                    .navigationBarsPadding()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                }) else null,
             ) {
-                if (compact && steps.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { step = currentStep - 1 }, enabled = currentStep > 0) { Text("‹ Назад") }
-                        Text(if (currentStep == 0) "Режим" else "$currentStep / ${steps.size}", style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { step = currentStep + 1 }, enabled = currentStep < steps.size) { Text("Далее ›") }
-                    }
-                }
-                Button(
+                FilterChip(
+                    selected = expanded,
                     onClick = {
-                        onSave(
-                            Attack(
-                                id = existing?.id ?: 0L,
-                                epochDay = date.toEpochDay(),
-                                timeMillis = toMillis(date, time),
-                                quick = false,
-                                mode = mode,
-                                medications = meds.toList(),
-                                relief = if (meds.isNotEmpty()) relief else null,
-                                intensity = intensity,
-                                scaleMax = scaleMax,
-                                note = note.trim().ifEmpty { null },
-                                locations = locations.toList(),
-                                painTypes = painTypes.toList(),
-                                symptoms = symptoms.toList(),
-                                triggers = triggers.toList(),
-                                duration = duration,
-                            )
-                        )
+                        reveal = !expanded
+                        d = d.copy(mode = if (expanded) QuestionnaireMode.STANDARD else QuestionnaireMode.EXTENDED)
                     },
-                    enabled = canSave,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                ) { Text("Сохранить") }
-            }
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .then(if (!compact || (currentStep > 0 && steps.getOrNull(currentStep - 1) == Question.MEDICATION && meds.size > 3)) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (data.draft != null && (!compact || currentStep == 0)) {
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Восстановлены несохранённые ответы", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onDiscardDraft) { Text("Начать заново") }
-                    }
-                }
-            }
-            // Режим берётся из настроек; переключить можно, но это не отдельный вопрос.
-            if (!compact || currentStep == 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Режим:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                QuestionnaireMode.entries.forEach { m ->
-                    FilterChip(
-                        selected = mode == m,
-                        onClick = { mode = m; if (compact) step = 0 },
-                        label = { Text(m.title) },
-                    )
-                }
-            }
-
-            for (question in Question.entries) {
-                if (question !in questions) continue
-                if (compact && steps.getOrNull(currentStep - 1) != question) continue
-                when (question) {
-                    Question.TIME -> QuestionBlock(question.title) {
-                        OutlinedButton(onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, h, m -> minuteOfDay = h * 60 + m },
-                                time.hour,
-                                time.minute,
-                                true,
-                            ).show()
-                        }) { Text(formatTime(time)) }
-                    }
-
-                    Question.MEDICATION -> QuestionBlock(question.title) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            FilterChip(
-                                selected = medsAnswered && meds.isEmpty(),
-                                onClick = {
-                                    medsAnswered = true
-                                    meds.clear()
-                                    relief = null
-                                },
-                                label = { Text("Нет") },
-                            )
-                            quickMedications.forEach { name ->
-                                FilterChip(
-                                    selected = meds.any { it.name == name },
-                                    onClick = { toggleMedication(name) },
-                                    label = { Text(name) },
-                                )
-                            }
-                            AssistChip(
-                                onClick = { showMedicationDialog = true },
-                                label = { Text("Выбрать или вписать…") },
-                            )
-                        }
-                        // Количество — по желанию, прямо здесь, без отдельных окон.
-                        meds.forEachIndexed { index, intake ->
-                            key(intake.name) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(intake.name, modifier = Modifier.weight(1f))
-                                    OutlinedTextField(
-                                        value = intake.amount.orEmpty(),
-                                        onValueChange = { meds[index] = intake.copy(amount = it.ifEmpty { null }) },
-                                        placeholder = { Text("кол-во") },
-                                        singleLine = true,
-                                        modifier = Modifier.width(130.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Question.RELIEF -> if (showRelief) {
-                        QuestionBlock(question.title) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Relief.entries.forEach { r ->
-                                    FilterChip(
-                                        selected = relief == r,
-                                        onClick = { relief = if (relief == r) null else r },
-                                        label = { Text(r.title) },
-                                    )
-                                }
-                            }
-                            if (settings.reliefAsk == ReliefAsk.BOTH) {
-                                Hint("Можно не отвечать сейчас — через ${settings.reliefDelayHours} ч придёт уведомление")
-                            }
-                        }
-                    }
-
-                    Question.INTENSITY -> QuestionBlock(question.title) {
-                        IntensityScale(
-                            scaleMax = scaleMax,
-                            selected = intensity,
-                            onSelect = { intensity = it },
-                        )
-                    }
-
-                    Question.LOCATION -> QuestionBlock(question.title) {
-                        MultiChoice(AnswerOptions.LOCATIONS, locations)
-                    }
-
-                    Question.PAIN_TYPE -> QuestionBlock(question.title) {
-                        MultiChoice(AnswerOptions.PAIN_TYPES, painTypes)
-                    }
-
-                    Question.SYMPTOMS -> QuestionBlock(question.title) {
-                        MultiChoice(AnswerOptions.SYMPTOMS, symptoms)
-                    }
-
-                    Question.TRIGGERS -> QuestionBlock(question.title) {
-                        if (compact) {
-                            var factorPage by rememberSaveable { mutableIntStateOf(0) }
-                            val pages = (triggerOptions + triggers).distinct().chunked(8)
-                            val current = factorPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-                            MultiChoice(pages.getOrNull(current).orEmpty(), triggers, onAddCustom = { showTriggerDialog = true }, includeSelectedOutsideOptions = false)
-                            if (pages.size > 1) CompactPageControl(current, pages.size) { factorPage = it }
-                        } else MultiChoice(triggerOptions, triggers, onAddCustom = { showTriggerDialog = true })
-                    }
-
-                    Question.DURATION -> QuestionBlock(question.title) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            AnswerOptions.DURATIONS.forEach { d ->
-                                FilterChip(
-                                    selected = duration == d,
-                                    onClick = { duration = if (duration == d) null else d },
-                                    label = { Text(d) },
-                                )
-                            }
-                        }
-                    }
-
-                    Question.NOTE -> QuestionBlock(question.title) {
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("По желанию") },
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            minLines = 2,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showTriggerDialog) {
-        AddTriggerDialog(
-            onDismiss = { showTriggerDialog = false },
-            onAdd = { raw ->
-                showTriggerDialog = false
-                scope.launch {
-                    // Фактор сохраняется в настройках и сразу отмечается в этой записи.
-                    val name = repo.settings.addCustomTrigger(raw)
-                    if (name.isNotEmpty()) {
-                        if (name !in triggerOptions) triggerOptions = triggerOptions + name
-                        if (name !in triggers) triggers.add(name)
-                    }
-                }
-            },
-        )
-    }
-
-    if (showMedicationDialog) {
-        MedicationDialog(
-            known = knownMedications,
-            selected = meds.map { it.name }.toSet(),
-            onDismiss = { showMedicationDialog = false },
-            onPick = { name ->
-                showMedicationDialog = false
-                if (name !in knownMedications) knownMedications = knownMedications + name
-                if (meds.none { it.name == name }) toggleMedication(name)
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MultiChoice(
-    options: List<String>,
-    selected: SnapshotStateList<String>,
-    onAddCustom: (() -> Unit)? = null,
-    includeSelectedOutsideOptions: Boolean = true,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        (if (includeSelectedOutsideOptions) options + selected.filter { it !in options } else options).forEach { option ->
-            FilterChip(
-                selected = option in selected,
-                onClick = { if (option in selected) selected.remove(option) else selected.add(option) },
-                label = { Text(option) },
-            )
-        }
-        if (onAddCustom != null) {
-            AssistChip(
-                onClick = onAddCustom,
-                label = { Text("Свой фактор") },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddTriggerDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Свой фактор") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Hint("Что, по-вашему, могло вызвать боль? Фактор сохранится и будет в списке в следующий раз.")
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text("Например, «Сыр» или «Перелёт»") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (expanded) "− Свернуть" else "+ Подробнее") },
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAdd(text.trim()) }, enabled = text.isNotBlank()) { Text("Добавить") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
-}
-
-@Composable
-private fun QuestionBlock(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
-        HorizontalDivider(Modifier.padding(top = 4.dp))
+            Column(
+                Modifier.align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (restored) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Черновик восстановлен", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            d = data.initial; restored = false; invalidTime = false; timeChanged = false; error = null; reset++
+                            Drafts.clear(context, data.draftKey)
+                        }) { Text("Сбросить") }
+                    }
+                }
+                data.recent?.let { recent ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val label = if (justSaved && d == data.initial) "Сохранено" else "Последняя запись"
+                        Text("$label · ${formatTime(recent.timeMillis)}", Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { onEdit(recent.id) }, enabled = !saving) { Text("Изменить") }
+                    }
+                }
+                Panel(contentPadding = 14.dp) {
+                    key(reset) {
+                        EntryMoment(date, d.minuteOfDay, tab || Question.TIME in questions, invalidTime,
+                            live = existing == null && !restored && !timeChanged && date == LocalDate.now(),
+                            onInvalid = { invalidTime = it },
+                            onChange = { day, minute ->
+                                error = null
+                                timeChanged = true
+                                d = d.copy(day = day.toEpochDay(), minuteOfDay = minute)
+                            })
+                    }
+                    if (Question.INTENSITY in questions || tab) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EntryLabel("Сила боли", Modifier.weight(1f))
+                            val score = d.intensity
+                            Text(if (score == null) "Без оценки" else "$score из $scale",
+                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        IntensityScale(scale, d.intensity, { d = d.copy(intensity = it.takeUnless { it == d.intensity }) },
+                            showLabels = false)
+                    }
+                    if (Question.LOCATION in questions) {
+                        EntryLabel("Где болит")
+                        EntryChoices(AnswerOptions.LOCATIONS, d.locations) { d = d.copy(locations = d.locations.toggleChoice(it)) }
+                    }
+                }
+                if (Question.MEDICATION in questions || tab || d.medications.isNotEmpty() || d.newMedicine.isNotEmpty()) {
+                    Panel(contentPadding = 14.dp) {
+                        MedicineFields(d, data.medicines, Question.RELIEF in questions &&
+                            (settings.reliefAsk != ReliefAsk.NOTIFICATION || existing?.quick == false)) { d = it }
+                    }
+                }
+                if (questions.any { it in detailQuestions } || d.newTrigger.isNotBlank()) {
+                    Panel(contentPadding = 14.dp) {
+                        DetailFields(questions, d, settings.triggerOptions, Modifier.bringIntoViewRequester(more)) { d = it }
+                    }
+                }
+                if (Question.NOTE in questions || tab || d.note.isNotEmpty()) {
+                    EntryInput("Заметка", d.note, multiline = true) { d = d.copy(note = it) }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            val message = if (invalidTime) "Проверьте часы и минуты" else error
+            if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 5.dp))
+            Button(
+                onClick = ::save, enabled = !saving && !invalidTime && !blockSecondTap,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                Text(when {
+                    saving -> "Сохраняем…"
+                    existing != null -> "Сохранить изменения"
+                    d.intensity == null -> "Записать без оценки"
+                    else -> "Сохранить запись"
+                })
+            }
+        }
     }
 }
 
-@Composable
-private fun Hint(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
+private val detailQuestions = setOf(Question.PAIN_TYPE, Question.SYMPTOMS, Question.TRIGGERS, Question.DURATION)
 
 @Composable
-private fun MedicationDialog(
-    known: List<String>,
-    selected: Set<String>,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
+private fun DetailFields(
+    questions: Set<Question>, d: QuestionnaireDraft, factors: List<String>, anchor: Modifier, onChange: (QuestionnaireDraft) -> Unit,
 ) {
-    var custom by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Обезболивающее") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (known.isEmpty()) {
-                    Hint("Список пока пуст. Впишите название — оно сохранится.")
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                        items(known) { name ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onPick(name) }
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                if (name in selected) {
-                                    Icon(Icons.Default.Check, contentDescription = "Выбрано")
-                                }
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = custom,
-                    onValueChange = { custom = it },
-                    label = { Text("Вписать своё") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onPick(custom.trim()) },
-                enabled = custom.isNotBlank(),
-            ) { Text("Добавить") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
-        },
-    )
+    Box(anchor.height(42.dp), contentAlignment = Alignment.CenterStart) { EntryLabel("Подробности") }
+    if (Question.PAIN_TYPE in questions) {
+        EntryLabel("Характер боли")
+        EntryChoices(AnswerOptions.PAIN_TYPES, d.painTypes) { onChange(d.copy(painTypes = d.painTypes.toggleChoice(it))) }
+    }
+    if (Question.DURATION in questions) {
+        EntryLabel("Длительность")
+        EntryChoices(AnswerOptions.DURATIONS, listOfNotNull(d.duration)) { onChange(d.copy(duration = it.takeUnless { it == d.duration })) }
+    }
+    if (Question.SYMPTOMS in questions) {
+        EntryLabel("Симптомы")
+        EntryChoices(AnswerOptions.SYMPTOMS, d.symptoms) { onChange(d.copy(symptoms = d.symptoms.toggleChoice(it))) }
+    }
+    if (Question.TRIGGERS in questions || d.newTrigger.isNotBlank()) {
+        EntryLabel("Возможные факторы")
+        EntryChoices(factors, d.triggers) { onChange(d.copy(triggers = d.triggers.toggleChoice(it))) }
+        EntryInput("Свой фактор", d.newTrigger) { onChange(d.copy(newTrigger = it)) }
+    }
 }

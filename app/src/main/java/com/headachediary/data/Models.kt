@@ -30,7 +30,7 @@ enum class Question(val title: String, val settingsTitle: String = title) {
     ;
 
     companion object {
-        val DEFAULT_STANDARD = setOf(MEDICATION, RELIEF, INTENSITY)
+        val DEFAULT_STANDARD = setOf(TIME, INTENSITY, LOCATION, MEDICATION, RELIEF, NOTE)
         val DEFAULT_EXTENDED = entries.toSet()
     }
 }

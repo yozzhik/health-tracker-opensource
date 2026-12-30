@@ -7,21 +7,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,7 +28,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.headachediary.LaunchRequest
-import com.headachediary.data.Attack
 import com.headachediary.data.TestType
 import com.headachediary.repository
 import com.headachediary.ui.screens.AboutScreen
@@ -41,7 +35,6 @@ import com.headachediary.ui.screens.CoursesScreen
 import com.headachediary.ui.screens.DayScreen
 import com.headachediary.ui.screens.ExportScreen
 import com.headachediary.ui.screens.HomeScreen
-import com.headachediary.ui.screens.RecordScreen
 import com.headachediary.ui.components.FloatingNavBar
 import com.headachediary.ui.components.NavItem
 import androidx.compose.ui.graphics.Color
@@ -59,7 +52,6 @@ import com.headachediary.ui.screens.TestRunScreen
 import com.headachediary.ui.screens.TestsScreen
 import com.headachediary.ui.screens.WidgetsScreen
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 object Routes {
     const val HOME = "home"
@@ -104,7 +96,6 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     )
     val typingEntry = currentRoute == Routes.RECORD && WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val showBar = !typingEntry && tabs.any { it.route == currentRoute }
-    var editOrNew by remember { mutableStateOf<Attack?>(null) }
 
     fun openTab(route: String) {
         if (navController.currentDestination?.route == route) return
@@ -119,11 +110,6 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         navController.navigate(route) { popUpTo(Routes.HOME) }
     }
 
-    // С вкладки «Запись» — обычный переход, чтобы «назад» возвращал на неё.
-    fun openQuestionnaire(route: String) {
-        if (navController.currentDestination?.route == Routes.RECORD) navController.navigate(route) else navigateFromHome(route)
-    }
-
     // День из виджета или статистики: заполнен — записи дня, пуст — опросник на этот день.
     fun openDay(day: Long, fromHome: Boolean) {
         scope.launch {
@@ -132,22 +118,10 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
         }
     }
 
-    // «БОЛИТ ГОЛОВА»: если недавно уже была запись — спросить, изменить её или записать новый приступ.
-    fun openPain() {
-        scope.launch {
-            val recent = repo.recentAttack()
-            if (recent != null) {
-                editOrNew = recent
-            } else {
-                openQuestionnaire(Routes.questionnaire(day = LocalDate.now().toEpochDay()))
-            }
-        }
-    }
-
     LaunchedEffect(launch) {
         when (launch) {
             is LaunchRequest.Day -> openDay(launch.day, fromHome = true)
-            LaunchRequest.Questionnaire -> openPain()
+            LaunchRequest.Questionnaire -> openTab(Routes.RECORD)
             is LaunchRequest.EditAttack -> navigateFromHome(Routes.questionnaire(attackId = launch.attackId))
             LaunchRequest.Stats -> openTab(Routes.STATS)
             null -> return@LaunchedEffect
@@ -178,7 +152,7 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                     HomeScreen(
                         onOpenDay = { day -> openDay(day, fromHome = false) },
                         onAnalytics = { openTab(Routes.STATS) },
-                        onPain = { openPain() },
+                        onPain = { openTab(Routes.RECORD) },
                         onRecord = { openTab(Routes.RECORD) },
                         onAbout = { navController.navigate(Routes.ABOUT) },
                     )
@@ -186,9 +160,7 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
             }
             composable(Routes.RECORD) {
                 CompositionLocalProvider(LocalInTab provides true) {
-                    RecordScreen(
-                        onEditAttack = { id -> navController.navigate(Routes.questionnaire(attackId = id)) },
-                    )
+                    QuestionnaireScreen(Routes.NO_ID, Routes.NO_ID) { openTab(Routes.HOME) }
                 }
             }
             composable(Routes.STATS) {
@@ -269,25 +241,5 @@ fun DiaryNavHost(launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
                 CoursesScreen(onBack = { navController.popBackStack() })
             }
         }
-    }
-
-    editOrNew?.let { recent ->
-        AlertDialog(
-            onDismissRequest = { editOrNew = null },
-            title = { Text("Уже есть запись в ${formatTime(recent.timeMillis)}") },
-            text = { Text("Это тот же приступ или началась новая боль?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    editOrNew = null
-                    openQuestionnaire(Routes.questionnaire(day = LocalDate.now().toEpochDay()))
-                }) { Text("Новый приступ") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    editOrNew = null
-                    openQuestionnaire(Routes.questionnaire(attackId = recent.id))
-                }) { Text("Изменить запись") }
-            },
-        )
     }
 }

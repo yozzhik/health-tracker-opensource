@@ -119,7 +119,8 @@ private fun EntryForm(
     var blockSecondTap by remember { mutableStateOf(justSaved) }
     var timeChanged by remember { mutableStateOf(false) }
     var reset by remember { mutableIntStateOf(0) }
-    val date = LocalDate.ofEpochDay(d.day ?: data.initial.day!!)
+    val date = LocalDate.ofEpochDay(d.day ?: requireNotNull(data.initial.day))
+    var extraFactors by remember { mutableStateOf(settings.triggerOptions) }
     val questions = settings.questions(d.mode)
     val expanded = d.mode == QuestionnaireMode.EXTENDED
     val editingInTab = tab && existing != null
@@ -259,7 +260,20 @@ private fun EntryForm(
                 }
                 if (questions.any { it in detailQuestions } || d.newTrigger.isNotBlank()) {
                     Panel(contentPadding = 14.dp) {
-                        DetailFields(questions, d, settings.triggerOptions, Modifier.bringIntoViewRequester(more)) { d = it }
+                        DetailFields(questions, d, extraFactors, Modifier.bringIntoViewRequester(more),
+                            onAddFactor = {
+                                focus.clearFocus()
+                                val raw = d.newTrigger.trim()
+                                if (raw.isNotEmpty()) scope.launch {
+                                    val name = repo.settings.addCustomTrigger(raw)
+                                    if (name.isNotEmpty() && !saving && !committed) {
+                                        extraFactors = (extraFactors + name).distinct()
+                                        d = d.copy(triggers = (d.triggers + name).distinct(),
+                                            newTrigger = if (raw == d.newTrigger.trim()) "" else d.newTrigger)
+                                    }
+                                }
+                            },
+                        ) { d = it }
                     }
                 }
                 if (Question.NOTE in questions || tab || d.note.isNotEmpty()) {
@@ -290,7 +304,8 @@ private val detailQuestions = setOf(Question.PAIN_TYPE, Question.SYMPTOMS, Quest
 
 @Composable
 private fun DetailFields(
-    questions: Set<Question>, d: QuestionnaireDraft, factors: List<String>, anchor: Modifier, onChange: (QuestionnaireDraft) -> Unit,
+    questions: Set<Question>, d: QuestionnaireDraft, factors: List<String>, anchor: Modifier,
+    onAddFactor: () -> Unit, onChange: (QuestionnaireDraft) -> Unit,
 ) {
     Box(anchor.height(42.dp), contentAlignment = Alignment.CenterStart) { EntryLabel("Подробности") }
     if (Question.PAIN_TYPE in questions) {
@@ -308,6 +323,9 @@ private fun DetailFields(
     if (Question.TRIGGERS in questions || d.newTrigger.isNotBlank()) {
         EntryLabel("Возможные факторы")
         EntryChoices(factors, d.triggers) { onChange(d.copy(triggers = d.triggers.toggleChoice(it))) }
-        EntryInput("Свой фактор", d.newTrigger) { onChange(d.copy(newTrigger = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            EntryInput("Свой фактор", d.newTrigger, Modifier.weight(1f)) { onChange(d.copy(newTrigger = it)) }
+            TextButton(onClick = onAddFactor, enabled = d.newTrigger.isNotBlank()) { Text("Добавить") }
+        }
     }
 }

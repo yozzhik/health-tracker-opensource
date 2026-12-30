@@ -83,7 +83,7 @@ internal fun MedicineFields(
                 onClick = { change(d.withMedicine(name, options.lastAmounts[name])) },
                 label = { Text(name) })
         }
-        if (names.size > 2) AssistChip(onClick = { more = !more }, label = { Text(if (more) "Скрыть" else "Все") })
+        if (names.count { name -> selected.none { name.equals(it.name, true) } } > 2) AssistChip(onClick = { more = !more }, label = { Text(if (more) "Скрыть" else "Все") })
         if (d.newMedicine.isEmpty()) AssistChip(onClick = { typing = !typing },
             label = { Text(if (typing) "Отмена" else "+ Препарат") })
     }

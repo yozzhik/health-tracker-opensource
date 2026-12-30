@@ -41,6 +41,12 @@ class TelegramRelease(unittest.TestCase):
         self.assertIn(b"test APK", self.sent[-1][1])
         self.assertNotIn(b"fixture", self.sent[-1][1])
 
+    def test_caption_keeps_short_changes_after_long_notes(self):
+        message = tg.caption(self.tag, "- Изменения\n- " + "x" * 800 + "\n- Для Windows")
+        self.assertIn("• Для Windows", message)
+        self.assertNotIn("xxx", message)
+        self.assertLessEqual(len(message.encode("utf-16-le")), 2048)
+
     def test_incomplete_or_stale(self):
         for delta in [dict(draft=True), dict(prerelease=True), dict(target_commitish="b" * 40),
                       dict(tag_name="v0.3.4"), dict(assets=[]), dict(published_at=None)]:

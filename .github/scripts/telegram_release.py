@@ -44,9 +44,13 @@ def verify(release, tag, sha, directory):
 def caption(tag, notes):
     base = f"https://github.com/{REPO}/releases"
     lines = [line[2:].strip() for line in notes.splitlines() if line.startswith("- ")]
-    summary = "\n".join("• " + line for line in lines[:4])
-    if len(summary) > 440:
-        summary = summary[:439].rsplit(" ", 1)[0] + "…"
+    # Only include whole changes. Long notes are available at the release URL.
+    bullets = []
+    for line in lines[:4]:
+        candidate = "\n".join([*bullets, "• " + line])
+        if len(candidate.encode("utf-16-le")) <= 2 * 560:
+            bullets.append("• " + line)
+    summary = "\n".join(bullets) or "Полное описание изменений на странице выпуска."
     return (f"Дневник головной боли · Open Source {tag}\n\n{summary}\n\n"
             "Android — APK в этом сообщении. Обновляется поверх версии Open Source. "
             "Для перехода с прежней редакции сначала экспортируйте дневник в JSON.\n\n"

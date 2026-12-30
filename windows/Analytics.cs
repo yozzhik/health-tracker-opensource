@@ -64,7 +64,13 @@ internal sealed partial class MainWindow
         Add(summary,Label($"Приступов — {entries.Length}    ·    Дней с таблетками — {CountDays(entries.Where(HasMedicine))}    ·    Сила — {avg} / 10",14));
         Add(summary,ActionButton("Копировать сводку",()=>Clipboard.SetText($"Дневник · {from:d} — {to:d}\n"+description)),0);
         if(tab==0) Trend();
-        Breakdown(center,"По дням недели",entries.Select(e=>WeekNames[((int)Diary.Date(e).DayOfWeek+6)%7]));
+        ComparePeriods(entries);
+        Breakdown(center,"Дни с болью по дням недели",entries.Select(Diary.Date).Distinct().Select(d=>WeekNames[((int)d.DayOfWeek+6)%7]));
+        var times=Section(side,"Время приступов");
+        var bands=TimeBands(entries);
+        var names=new[]{"Ночь · 00–06","Утро · 06–12","День · 12–18","Вечер · 18–24"};
+        for(var i=0;i<4;i++) Bar(times,names[i],bands[i],Math.Max(1,bands.Max()),Mint);
+        Add(times,Label("Число записей по местному времени",13,Muted),0);
         Breakdown(side,"По силе боли",entries.Select(e=>Diary.Severity(e) switch {<=0=>"Без оценки",<=.4=>"Слабая",<=.7=>"Умеренная",_=>"Сильная"}));
         Breakdown(side,"Что могло вызвать боль",entries.SelectMany(e=>Values(e["triggers"])));
         if(tab==0)
@@ -82,6 +88,42 @@ internal sealed partial class MainWindow
         Breakdown(center,"Лекарства",entries.SelectMany(e=>e["medications"]?.AsArray()??new JsonArray()).Select(m=>m!["name"]!.ToString()));
     }
 
+    internal static int[] TimeBands(IEnumerable<JsonNode> entries)
+    {
+        var bands = new int[4];
+        foreach (var entry in entries) bands[Diary.Time(entry).Hour / 6]++;
+        return bands;
+    }
+
+    internal static DateTime? PreviousStart(DateTime start, DateTime end, DateTime first)
+    {
+        int length = (end - start).Days + 1;
+        return length > 0 && (start - first).Days >= length ? start.AddDays(-length) : null;
+    }
+
+    void ComparePeriods(JsonNode[] entries)
+    {
+        var box = Section(center, "Изменения за период");
+        var previous = PreviousStart(from, to, All.Select(Diary.Date).DefaultIfEmpty(from).Min());
+        var earlier = previous.HasValue
+            ? All.Where(e => Diary.Date(e) >= previous.Value && Diary.Date(e) < from).ToArray()
+            : Array.Empty<JsonNode>();
+        if (previous == null || entries.Length + earlier.Length == 0)
+        {
+            Add(box, Label("Для сравнения не хватает записей за два периода.", 14, Muted), 0);
+            return;
+        }
+        Add(box, Label($"Ранее   {previous:dd.MM.yy} – {from.AddDays(-1):dd.MM.yy}     →     {from:dd.MM.yy} – {to:dd.MM.yy}", 14, Muted));
+        void Row(string caption, int before, int current)
+        {
+            var change = (current - before).ToString("+0;-0;0");
+            Add(box, Line(Label(caption, 15), Label($"{before}    →    {current}       ({change})", 15, Mint, true)), 6);
+        }
+        Row("Дней с болью", CountDays(earlier), CountDays(entries));
+        Row("Приступов", earlier.Length, entries.Length);
+        Row("Дней с таблетками", CountDays(earlier.Where(HasMedicine)), CountDays(entries.Where(HasMedicine)));
+    }
+
     static IEnumerable<string> Reliefs(IEnumerable<JsonNode> entries) =>
         entries.Where(e=>e["relief"]!=null).Select(e=>e["relief"]!.ToString() switch {"YES"=>"Помогло","LITTLE"=>"Немного",_=>"Не помогло"});
 
@@ -89,7 +131,7 @@ internal sealed partial class MainWindow
     {
         var box=Section(parent,"Период");
         var presets=new WrapPanel();
-        foreach(var (caption,days) in new[]{("30 дней",30),("3 месяца",90),("Год",365),("Всё время",0)})
+        foreach(var (caption,days) in new[]{("14 дней",14),("30 дней",30),("3 месяца",90),("Год",365),("Всё время",0)})
         {
             var b=ActionButton(caption,()=>{
                 to=DateTime.Today;

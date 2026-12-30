@@ -11,12 +11,8 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
-import androidx.glance.layout.fillMaxWidth
-import com.headachediary.R
-import com.headachediary.ui.ruPlural
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -28,6 +24,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
@@ -37,10 +34,12 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.headachediary.MainActivity
+import com.headachediary.R
 import com.headachediary.data.Attack
 import com.headachediary.repository
 import com.headachediary.ui.DiaryColors
 import com.headachediary.ui.RU
+import com.headachediary.ui.ruPlural
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
@@ -79,7 +78,7 @@ internal class CalendarMonth(val today: LocalDate, byDay: Map<Long,List<Attack>>
 internal val calendarLabels = listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
 
 @Composable
-private fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>) {
+internal fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>, preview: Boolean = false) {
     val context = LocalContext.current
     val month = CalendarMonth(today, byDay)
     val size = LocalSize.current
@@ -92,7 +91,7 @@ private fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>) {
     val height = min(available / rows, width * 1.22f)
     val font = (min(width,height) * 0.39f).coerceIn(9f,16f).sp
     val white = ColorProvider(Color.White)
-    val dim = ColorProvider(Color(0xBFFFFFFF))
+    val dim = ColorProvider(Color(0xFFB7F9D8))
     val showCount = size.width.value / context.resources.configuration.fontScale >= 235f
     Column(
         GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_hero_bg))
@@ -101,11 +100,11 @@ private fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(GlanceModifier.fillMaxWidth().height(26.dp)
-            .clickable(actionStartActivity(MainActivity.homeIntent(context))),
+            .interactive(preview, actionStartActivity(MainActivity.homeIntent(context))),
             verticalAlignment = Alignment.CenterVertically) {
             Text(month.title, modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(color = white, fontSize = if (narrow) 13.sp else 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            if (showCount) Text(month.summary, style = TextStyle(color = dim, fontSize = 12.sp), maxLines = 1)
+            if (showCount) Text(month.summary, modifier = GlanceModifier.background(Color(0x24000000)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 3.dp), style = TextStyle(color = dim, fontSize = 12.sp), maxLines = 1)
         }
         Row {
             for ((i,label) in calendarLabels.withIndex()) {
@@ -133,12 +132,12 @@ private fun CalendarContent(today: LocalDate, byDay: Map<Long, List<Attack>>) {
                         if (date != null) {
                             val gap = if (narrow) 1f else 2f
                             val tile = GlanceModifier.size((width-2*gap).coerceAtLeast(1f).dp,(height-2*gap).coerceAtLeast(1f).dp)
-                            val clickable = if (future) tile else tile.clickable(actionStartActivity(MainActivity.dayIntent(context,date.toEpochDay())))
+                            val clickable = if (future) tile else tile.interactive(preview, actionStartActivity(MainActivity.dayIntent(context,date.toEpochDay())))
                             Box(if (current) clickable.background(Color.White).cornerRadius(11.dp).padding(2.dp) else clickable) {
                                 Box(GlanceModifier.fillMaxSize().background(fill).cornerRadius(9.dp), contentAlignment = Alignment.Center) {
                                     val ink = when {
                                         entries.isNotEmpty() -> ColorProvider(DiaryColors.contentOn(fill))
-                                        future -> ColorProvider(Color(0x77FFFFFF))
+                                        future -> ColorProvider(Color(0x99FFFFFF))
                                         else -> white
                                     }
                                     Text(date.dayOfMonth.toString(),style = TextStyle(color = ink, fontSize = font,

@@ -54,7 +54,7 @@ fun buildInsights(attacks: List<Attack>, scaleMax: Int, today: LocalDate = Local
     val prev = lastMonthSameDays(attacks, today)
     val monthName = YearMonth.from(today).month.getDisplayName(TextStyle.FULL_STANDALONE, ru).lowercase(ru)
     val first = LocalDate.ofEpochDay(attacks.minOf { it.epochDay })
-    val hasPrev = first <= prev.to
+    val hasPrev = first <= prev.from && prev.length == month.length && month.attacks + prev.attacks > 0
     val diff = month.painDays - prev.painDays
     out += Insight(
         glyph = when {
@@ -80,7 +80,7 @@ fun buildInsights(attacks: List<Attack>, scaleMax: Int, today: LocalDate = Local
 
     // Дальше — за последние 90 дней.
     val from90 = today.minusDays(89).toEpochDay()
-    val recent = attacks.filter { it.epochDay >= from90 }
+    val recent = attacks.filter { it.epochDay in from90..today.toEpochDay() }
     val painDays90 = recent.map { it.epochDay }.toSet()
 
     // 2. День недели.
@@ -107,7 +107,7 @@ fun buildInsights(attacks: List<Attack>, scaleMax: Int, today: LocalDate = Local
             val pct = top.value * 100 / withTriggers.size
             out += Insight(
                 glyph = "!",
-                title = "Главный подозреваемый — ${top.key.lowercase(ru)}",
+                title = "Частая отметка — ${top.key.lowercase(ru)}",
                 detail = "Отмечен в $pct% записей с факторами за 3 месяца",
                 tone = Insight.Tone.NEUTRAL,
             )
@@ -140,7 +140,7 @@ fun buildInsights(attacks: List<Attack>, scaleMax: Int, today: LocalDate = Local
         )
     }
 
-    // 6. Самый длинный перерыв без боли за 90 дней.
+    // 6. Самый длинный перерыв без записей за 90 дней.
     if (painDays90.size >= 2) {
         val sorted = painDays90.sorted()
         val gaps = sorted.zipWithNext { a, b -> (b - a - 1).toInt() } + (today.toEpochDay() - sorted.last()).toInt()
@@ -149,7 +149,7 @@ fun buildInsights(attacks: List<Attack>, scaleMax: Int, today: LocalDate = Local
             out += Insight(
                 glyph = "★",
                 title = "Самый долгий перерыв — ${days(best)}",
-                detail = "Без головной боли подряд за последние 3 месяца",
+                detail = "Дней подряд без записей за последние 90 дней",
                 tone = Insight.Tone.GOOD,
             )
         }

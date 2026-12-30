@@ -96,7 +96,8 @@ import com.headachediary.data.computeTrend
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import com.headachediary.ui.components.ColorLegend
-import com.headachediary.ui.components.Comparison
+import com.headachediary.data.PeriodInsights
+import com.headachediary.data.comparePeriods
 import com.headachediary.ui.components.HorizontalBars
 import com.headachediary.ui.components.LabeledBar
 import com.headachediary.ui.components.MedLoadRing
@@ -143,7 +144,7 @@ fun StatsScreen(
     val repo = LocalContext.current.repository
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
-    val all by remember { repo.observeRange(0L, today.toEpochDay()) }.collectAsState(initial = null)
+    val all by remember(today) { repo.observeRange(0L, today.toEpochDay()) }.collectAsState(initial = null)
     val settings by remember { repo.settings.flow }.collectAsState(initial = AppSettings())
     val animations = LocalAnimationsEnabled.current
     val pager = rememberPagerState { AnalyticsTab.entries.size }
@@ -206,7 +207,7 @@ fun StatsScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .then(if (!compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -233,7 +234,7 @@ private fun SummaryPage(attacks: List<Attack>, settings: AppSettings, today: Loc
     val compact = LocalCompactDesign.current
     val insights = remember(attacks, settings.scaleMax, today) { buildInsights(attacks, settings.scaleMax, today) }
     val insightPages = insights.chunked(3)
-    val pages = insightPages.size.coerceAtLeast(1) + 2
+    val pages = insightPages.size.coerceAtLeast(1) + 3
     var page by rememberSaveable { mutableIntStateOf(0) }
     val current = page.coerceIn(0, pages - 1)
     if (compact) CompactPageControl(current, pages) { page = it }
@@ -255,14 +256,19 @@ private fun SummaryPage(attacks: List<Attack>, settings: AppSettings, today: Loc
                 Text(verdict.detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
             }
         }
-        TrendChart(
-            trend,
-            height = 120.dp,
-            lineColor = Color.White,
-            barColor = Color.White.copy(alpha = 0.18f),
-            labelColor = Color.White.copy(alpha = 0.6f),
-        )
-        TrendLegend(lineColor = Color.White, color = Color.White.copy(alpha = 0.7f))
+        if (trend.weeks.any { it.painDays > 0 }) {
+            TrendChart(
+                trend,
+                height = 120.dp,
+                lineColor = Color.White,
+                barColor = Color.White.copy(alpha = 0.18f),
+                labelColor = Color.White.copy(alpha = 0.6f),
+            )
+            TrendLegend(lineColor = Color.White, color = Color.White.copy(alpha = 0.7f))
+        } else {
+            Text("За полные недели пока нет записей. На этой неделе дней с болью — ${trend.currentWeek.painDays}.",
+                style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        }
         Text(
             if (explain) {
                 "Каждая неделя — это число дней с головной болью (0–7). Линия — среднее за 4 недели: она сглаживает " +
@@ -277,8 +283,12 @@ private fun SummaryPage(attacks: List<Attack>, settings: AppSettings, today: Loc
         )
     }
 
-    if (!compact || current in 1 until pages - 1) {
-    val shownInsights = if (compact) insightPages.getOrNull(current - 1).orEmpty() else insights
+    if (!compact || current == 1) {
+        val pair = remember(attacks, today) { comparePeriods(attacks, today.minusDays(13), today) }
+        ComparisonPanel(pair, "Последние 14 дней")
+    }
+    if (!compact || current in 2 until pages - 1) {
+    val shownInsights = if (compact) insightPages.getOrNull(current - 2).orEmpty() else insights
     if (shownInsights.isNotEmpty()) {
         SectionLabel("Что видно из дневника", Modifier.reveal(1))
         Panel(Modifier.fillMaxWidth().reveal(2), contentPadding = 6.dp) {
@@ -334,6 +344,49 @@ private fun SummaryPage(attacks: List<Attack>, settings: AppSettings, today: Loc
             }
             .padding(vertical = 14.dp),
     )
+    }
+}
+
+@Composable
+private fun ComparisonPanel(pair: PeriodInsights, title: String) {
+    val now = pair.current
+    val before = pair.previous
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Panel(title = title) {
+        val format = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy")
+        Text(
+            "${now.from.format(format)} – ${now.to.format(format)}" +
+                (before?.let { "\nРанее   ${it.from.format(format)} – ${it.to.format(format)}" } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
+        @Composable
+        fun metric(name: String, current: Int, previous: Int?) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (previous != null) {
+                    Text("$previous  →  ", style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
+                Text("$current", style = MaterialTheme.typography.titleMedium)
+                if (previous != null) {
+                    val diff = current - previous
+                    Text(
+                        if (diff > 0) "+$diff" else diff.toString(),
+                        modifier = Modifier.padding(start = 10.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        metric("Дней с болью", now.painDays, before?.painDays)
+        metric("Приступов", now.attacks, before?.attacks)
+        metric("Дней с таблетками", now.medDays, before?.medDays)
+        Text(
+            if (before == null) "Для сравнения не хватает записей за два периода."
+            else "Слева — предыдущий период той же длины. Учитываются только записи дневника.",
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
     }
 }
 
@@ -717,7 +770,7 @@ private fun MedsPage(attacks: List<Attack>, settings: AppSettings, today: LocalD
     val current = YearMonth.from(today)
     val rows = remember(attacks, current, today) { monthRows(attacks, current.minusMonths(5), current, today).reversed() }
     val max = maxOf(settings.overuseDays + 3, rows.maxOfOrNull { it.count.medDays } ?: 0)
-    if (!compact || page == 1) Panel(title = "Дни с таблетками по месяцам") {
+    if (!compact || page == 2) Panel(title = "Дни с таблетками по месяцам") {
         rows.forEach { row ->
             val name = shortMonth(row.month).replaceFirstChar { it.uppercase(RU) }
             LabeledBar(
@@ -739,7 +792,7 @@ private fun MedsPage(attacks: List<Attack>, settings: AppSettings, today: LocalD
     }
 
     val byMed = remember(attacks, today) { medicationCounts(attacks, today.withDayOfMonth(1), today) }
-    if (!compact || page == 2) Panel(title = "Что принимали в этом месяце") {
+    if (!compact || page == 3) Panel(title = "Что принимали в этом месяце") {
         HorizontalBars(byMed, limit = 6)
     }
 }
@@ -770,7 +823,7 @@ private fun PeriodPage(
     var selectedWeekday by remember(period, customFrom, customTo) { mutableStateOf<Int?>(null) }
     val today = LocalDate.now()
     val result = remember(period, customFrom, customTo, attacks, settings.scaleMax, settings.overuseDays, today) {
-        mutableStateOf<Pair<Statistics, Int?>?>(null)
+        mutableStateOf<Pair<Statistics, PeriodInsights>?>(null)
     }
 
     val selectedPeriod = period
@@ -778,17 +831,8 @@ private fun PeriodPage(
         result.value = withContext(Dispatchers.Default) {
             val first = attacks.minOfOrNull { it.epochDay }
             val (from, to) = selectedPeriod.range(today, first, custom)
-            val a = from.toEpochDay()
-            val b = to.toEpochDay()
-            val stats = Statistics(attacks.filter { it.epochDay in a..b }, from, to, settings.scaleMax, settings.overuseDays)
-            val length = b - a + 1
-            val prevTo = a - 1
-            val previous = if (first != null && first <= prevTo) {
-                attacks.filter { it.epochDay in (prevTo - length + 1)..prevTo }.map { it.epochDay }.distinct().size
-            } else {
-                null
-            }
-            stats to previous
+            val stats = Statistics(attacks, from, to, settings.scaleMax, settings.overuseDays)
+            stats to comparePeriods(attacks, from, to, first)
         }
     }
 
@@ -799,13 +843,13 @@ private fun PeriodPage(
             customTo = range.second.toEpochDay()
         }
     }
-    val (s, previousPainDays) = result.value ?: run {
+    val (s, comparison) = result.value ?: run {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
-    if (compact) CompactPageControl(page, 9) { page = it }
+    if (compact) CompactPageControl(page, 11) { page = it }
     Text(
         "${formatShortDate(s.from)} — ${formatShortDate(s.to)}",
         style = MaterialTheme.typography.bodyMedium,
@@ -817,7 +861,6 @@ private fun PeriodPage(
             NumberTile(
                 "Дней с болью", "${s.painDays}", "из ${s.totalDays}",
                 modifier = Modifier.weight(1f),
-                compare = previousPainDays?.let { Comparison(s.painDays, it, "период до") },
             )
             NumberTile("Приступов", "${s.attackCount}", "", modifier = Modifier.weight(1f))
         }
@@ -835,7 +878,8 @@ private fun PeriodPage(
                 accent = DiaryColors.forLoad(s.medicationDaysPer30 / settings.overuseDays),
             )
         }
-        if (!compact || page == 1) Panel(title = s.timelineTitle) {
+        if (!compact || page == 1) ComparisonPanel(comparison, "Изменения за период")
+        if (!compact || page == 2) Panel(title = s.timelineTitle) {
             BarChart(
                 bars = s.timeline,
                 selected = selectedBar,
@@ -849,11 +893,11 @@ private fun PeriodPage(
                 TextButton(onClick = { onOpenDay(day) }) { Text("Открыть этот день") }
             }
         }
-        if (!compact || page == 2) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!compact || page == 3) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Panel(title = "По силе", modifier = Modifier.weight(1f)) { HorizontalBars(s.intensityLevels) }
             Panel(title = "Помогло ли", modifier = Modifier.weight(1f)) { HorizontalBars(s.relief) }
         }
-        if (!compact || page == 3) Panel(title = "По дням недели") {
+        if (!compact || page == 4) Panel(title = "По дням недели") {
             BarChart(
                 bars = s.weekdays,
                 selected = selectedWeekday,
@@ -863,19 +907,24 @@ private fun PeriodPage(
         }
     }
     run {
+        if (!compact || page == 5) Panel(title = "Время приступов") {
+            HorizontalBars(s.timeOfDay)
+            Text("Число записей по местному времени. В один день может быть несколько приступов.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (!compact) SectionLabel("Факторы и симптомы")
-        if (!compact || page == 4) Panel(title = "Что могло вызвать боль") { HorizontalBars(s.triggers, color = MaterialTheme.colorScheme.tertiary) }
-        if (!compact || page == 5) Panel(title = "Сопутствующие симптомы") { HorizontalBars(s.symptoms) }
-        if (!compact || page == 6) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!compact || page == 6) Panel(title = "Что могло вызвать боль") { HorizontalBars(s.triggers, color = MaterialTheme.colorScheme.tertiary) }
+        if (!compact || page == 7) Panel(title = "Сопутствующие симптомы") { HorizontalBars(s.symptoms) }
+        if (!compact || page == 8) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Panel(title = "Где болит", modifier = Modifier.weight(1f)) { HorizontalBars(s.locations, limit = 5) }
             Panel(title = "Характер", modifier = Modifier.weight(1f)) { HorizontalBars(s.painTypes, limit = 5) }
         }
-        if ((!compact || page == 7) && s.durations.isNotEmpty()) {
+        if ((!compact || page == 9) && s.durations.isNotEmpty()) {
             Panel(title = "Длительность приступов") { HorizontalBars(s.durations) }
         }
-        if (compact && page == 7 && s.durations.isEmpty()) Text("Нет записей о длительности")
-        if (!compact || page == 8) Panel(title = "Обезболивающие (приступов)") { HorizontalBars(s.medications) }
-        if (!compact || page == 4) Text(
+        if (compact && page == 9 && s.durations.isEmpty()) Text("Нет записей о длительности")
+        if (!compact || page == 10) Panel(title = "Обезболивающие (приступов)") { HorizontalBars(s.medications) }
+        if (!compact || page == 6) Text(
             "Факторы и симптомы отмечаются в расширенном опроснике. Свои факторы можно добавить прямо в опроснике " +
                 "или в Настройках. Статистика описывает ваши записи и не является диагнозом.",
             style = MaterialTheme.typography.bodySmall,

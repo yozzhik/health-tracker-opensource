@@ -196,7 +196,7 @@ internal sealed partial class MainWindow
     bool Enabled(string key,bool extended)
     {
         var list=data["desktop"]?[extended?"extended":"standard"];
-        return list==null ? extended || key is "medications" or "intensity" or "relief" or "note" : Values(list).Contains(key);
+        return list==null ? extended || key is "medications" or "intensity" or "relief" or "note" or "locations" : Values(list).Contains(key);
     }
     internal void Editor(int index)
     {
@@ -324,6 +324,7 @@ internal sealed partial class MainWindow
             if(!TimeOnly.TryParseExact(moment.Text.Trim(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var clock))
             {error.Text="Проверьте время в формате ЧЧ:ММ.";return;}
             var day=ParseDate(date.Text);
+            if(day.Add(clock.ToTimeSpan())>DateTime.Now){error.Text="Выберите время не позже текущего.";return;}
             var copy=data.DeepClone().AsObject();
             var valid=meds.Where(m=>m.name.Text.Trim().Length>0).ToArray();
             if(Enabled("medications",extended) && meds.Any(m=>m.name.Text.Trim()=="" && m.amount.Text.Trim()!="")){error.Text="Укажите название лекарства.";return;}

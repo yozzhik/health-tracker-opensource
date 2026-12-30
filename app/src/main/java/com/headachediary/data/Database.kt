@@ -26,7 +26,7 @@ interface AttackDao {
     suspend fun insertAll(attacks: List<Attack>)
 
     @Update
-    suspend fun update(attack: Attack)
+    suspend fun update(attack: Attack): Int
 
     @Query("UPDATE attacks SET relief = :relief WHERE id = :id AND relief IS NULL AND medications != '[]'")
     suspend fun answerRelief(id: Long, relief: String): Int

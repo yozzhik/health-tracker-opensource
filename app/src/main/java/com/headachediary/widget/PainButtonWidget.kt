@@ -55,7 +55,7 @@ internal fun PainContent(filledAt: Long?, level: String?, preview: Boolean = fal
     val s = space()
     val done = filledAt != null
     val title = if (done && level != null && s.width >= 123) "$level боль" else "Болит голова"
-    val subtitle = if (filledAt == null) "Открыть анкету" else "Опрос в ${formatTime(filledAt)}"
+    val subtitle = if (filledAt == null) "Добавить запись" else "Запись в ${formatTime(filledAt)}"
     val dark = if (done) Pine else Forest
     Column(
         tile(dark).interactive(preview, actionStartActivity(MainActivity.questionnaireIntent(context)), "$title. $subtitle")

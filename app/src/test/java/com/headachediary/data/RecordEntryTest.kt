@@ -33,9 +33,40 @@ class RecordEntryTest {
         assertEquals(123456L, a.timeMillis)
     }
 
-    @Test fun suggestionCanBeToggledWithoutDroppingTypedMedication() {
-        val both = toggleMedication("A", "B")
-        assertEquals("A; B", both)
-        assertEquals("A", toggleMedication(both, "b"))
+    private val draft = QuestionnaireDraft(QuestionnaireMode.STANDARD, false, emptyList(), null,
+        3, "  заметка  ", null, 640, listOf("Лоб"), listOf("Ноющая"), listOf("Аура"), listOf("Стресс"))
+
+    @Test fun sameFormPreservesTypedAndChosenMedicinesWithAmounts() {
+        val d = draft.withMedicine("A", "1").copy(newMedicine = " A; B; b ;")
+        val a = d.toAttack(1, 2000, 5, null)
+        assertEquals(listOf(MedIntake("A", "1"), MedIntake("B")), a.medications)
+        assertEquals("заметка", a.note)
+    }
+
+    @Test fun editingKeepsIdentityAndAnswersWhenDetailsFold() {
+        val original = entry(3).copy(id = 9)
+        val a = draft.toAttack(2, 3000, 5, original)
+        assertEquals(9L, a.id)
+        assertEquals(listOf("Лоб"), a.locations)
+        assertEquals(draft.symptoms, a.symptoms)
+        assertEquals(draft.triggers, a.triggers)
+        assertEquals(draft.painTypes, a.painTypes)
+    }
+
+    @Test fun removingLastMedicineClearsRelief() {
+        val d = draft.withMedicine("B").copy(relief = Relief.YES).withoutMedicine(0)
+        assertTrue(d.medications.isEmpty())
+        assertNull(d.relief)
+    }
+
+    @Test fun locationCanBeCombinedAndUnselected() {
+        assertEquals(listOf("Виски"), draft.locations.toggleChoice("Виски").toggleChoice("Лоб"))
+    }
+
+    @Test fun invalidClockCannotBeSaved() {
+        assertEquals(1439, clockMinute("23", "59"))
+        assertNull(clockMinute("24", "00"))
+        assertNull(clockMinute("10", "60"))
+        assertNull(clockMinute("", "05"))
     }
 }

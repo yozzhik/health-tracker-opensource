@@ -179,14 +179,20 @@ internal static class Verify
             Descendants<Button>(quickWindow).First(b=>b.IsVisible && b.Content as string==caption && !(b.ToolTip is string tip && tip.Contains(" · ")))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
-        Fast("Быстрая запись");Fast("4");Fast("+");Fast("+");
+        Fast("Быстрая запись");Fast("4");Fast("Виски");Fast("Лоб");Fast("Лоб");Fast("Давящая");Fast("Слабость");Fast("+");Fast("+");
         quickWindow.UpdateLayout();
         Descendants<TextBox>(quickWindow).First(t=>t.IsVisible).Text="Пример";
         Fast("Сохранить приступ");
         var saved=Diary.Read(fastFile)["attacks"]!.AsArray().OfType<JsonNode>().Single();
         if(MainWindow.TabletCount([saved])!=(2m,0) || saved["intensity"]!.GetValue<int>()!=4)
             throw new InvalidDataException("Быстрая запись");
+        if(saved["locations"]?.AsArray().Count!=1 || saved["locations"]![0]?.ToString()!="Виски" ||
+           saved["painTypes"]![0]?.ToString()!="Давящая" || saved["symptoms"]![0]?.ToString()!="Слабость")
+            throw new InvalidDataException("Выбор признаков в быстрой записи");
         Fast("Изменить запись");Fast("−");Fast("Сохранить");
+        var edited=Diary.Read(fastFile)["attacks"]!.AsArray().OfType<JsonNode>().Single();
+        if(edited["locations"]![0]?.ToString()!="Виски" || edited["symptoms"]![0]?.ToString()!="Слабость")
+            throw new InvalidDataException("Потеря признаков при изменении записи");
         if(MainWindow.TabletCount(Diary.Read(fastFile)["attacks"]!.AsArray().OfType<JsonNode>())!=(1m,0))
             throw new InvalidDataException("Изменение количества");
         var baseline=File.ReadAllText(fastFile);

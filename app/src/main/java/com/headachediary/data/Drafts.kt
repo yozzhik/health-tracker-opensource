@@ -18,6 +18,9 @@ data class QuestionnaireDraft(
     val painTypes: List<String>,
     val symptoms: List<String>,
     val triggers: List<String>,
+    val day: Long? = null,
+    val newMedicine: String = "",
+    val newTrigger: String = "",
 )
 
 /** Черновики опросника: закрытие приложения не теряет ответы. Хранятся сутки. */
@@ -45,6 +48,9 @@ object Drafts {
                 painTypes = o.strings("painTypes"),
                 symptoms = o.strings("symptoms"),
                 triggers = o.strings("triggers"),
+                day = if (o.has("day")) o.getLong("day") else null,
+                newMedicine = o.optString("newMedicine"),
+                newTrigger = o.optString("newTrigger"),
             )
         }.getOrNull()
     }
@@ -61,6 +67,9 @@ object Drafts {
             .put("painTypes", JSONArray(d.painTypes))
             .put("symptoms", JSONArray(d.symptoms))
             .put("triggers", JSONArray(d.triggers))
+            .put("newMedicine", d.newMedicine)
+            .put("newTrigger", d.newTrigger)
+        d.day?.let { o.put("day", it) }
         d.relief?.let { o.put("relief", it.name) }
         d.intensity?.let { o.put("intensity", it) }
         d.duration?.let { o.put("duration", it) }
